@@ -1,30 +1,34 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
 using Geonorge.NedlastingApi.V3;
 
 namespace Geonorge.Download.Models
 {
+    /// <summary>
+    /// Creates hypermedia links (_links) for API responses. The URL layout differs between API versions,
+    /// so each version is described by its own <see cref="IApiRoutes"/> implementation.
+    /// Links to endpoints that do not exist in the requested version are omitted.
+    /// </summary>
     public class LinkCreator
     {
-        private const string RelSelf = "self";
-        private const string RelCapabilities = "http://rel.geonorge.no/download/capabilities";
-        private const string RelProjection = "http://rel.geonorge.no/download/projection";
-        private const string RelFormat = "http://rel.geonorge.no/download/format";
-        private const string RelArea = "http://rel.geonorge.no/download/area";
-        private const string RelOrder = "http://rel.geonorge.no/download/order";
-        private const string RelCanDownload = "http://rel.geonorge.no/download/can-download";
-        private const string RelOrderBundle = "http://rel.geonorge.no/download/order/bundle";
-        
+        public const string RelSelf = "self";
+        public const string RelCapabilities = "http://rel.geonorge.no/download/capabilities";
+        public const string RelProjection = "http://rel.geonorge.no/download/projection";
+        public const string RelFormat = "http://rel.geonorge.no/download/format";
+        public const string RelArea = "http://rel.geonorge.no/download/area";
+        public const string RelOrder = "http://rel.geonorge.no/download/order";
+        public const string RelCanDownload = "http://rel.geonorge.no/download/can-download";
+        public const string RelOrderBundle = "http://rel.geonorge.no/download/order/bundle";
+
+        private const string MetadataUuidTemplate = "{metadataUuid}";
 
         public string GetDefaultApiVersion()
         {
             return "3";
         }
 
-        public List<LinkType> CreateCapabilityLinks(IConfiguration config, HttpRequest request, string metadataUuid)
+        /// <param name="isRestricted">Whether the dataset is access restricted. In v4 the order link then points to the restricted order endpoint.</param>
+        public List<LinkType> CreateCapabilityLinks(IConfiguration config, HttpRequest request, string metadataUuid, bool isRestricted = false)
         {
-            var links = CreateLinks(config, request, metadataUuid);
+            var links = CreateLinks(config, request, metadataUuid, isRestricted);
 
             var capabilityLink = links.FirstOrDefault(l => l.rel == RelCapabilities);
             if (capabilityLink != null)
@@ -33,157 +37,116 @@ namespace Geonorge.Download.Models
             return links;
         }
 
-
         public List<LinkType> CreateLinks(IConfiguration config, HttpRequest request)
         {
-            return CreateLinks(config, request, null);
+            return CreateLinks(config, request, null, false);
         }
 
-        private List<LinkType> CreateLinks(IConfiguration config, HttpRequest request, string metadataUuid)
+        private static List<LinkType> CreateLinks(IConfiguration config, HttpRequest request, string metadataUuid, bool isRestricted)
         {
-            var apiBaseUrl = GetApiBaseUrl(config, request);
+            var routes = GetRoutes(config, request);
+            var uuid = string.IsNullOrWhiteSpace(metadataUuid) ? MetadataUuidTemplate : metadataUuid;
 
-            var links = new List<LinkType>
-            {
-                CreateProjectionLink(metadataUuid, apiBaseUrl),
-                CreateFormatLink(metadataUuid, apiBaseUrl),
-                CreateAreaLink(metadataUuid, apiBaseUrl),
-                CreateOrderLink(apiBaseUrl),
-                CreateCapabilitiesLink(request, metadataUuid, apiBaseUrl),
-                CreateCanDownloadLink(apiBaseUrl)
-            };
-            return links;
+            return Links(
+                (RelProjection, routes.Projections(uuid)),
+                (RelFormat, routes.Formats(uuid)),
+                (RelArea, routes.Areas(uuid)),
+                (RelOrder, routes.Orders(isRestricted)),
+                (RelCapabilities, routes.Capabilities(uuid, request)),
+                (RelCanDownload, routes.CanDownload()));
         }
 
         public LinkType[] CreateOrderReceiptLinks(IConfiguration config, HttpRequest request, Guid orderUuid, bool isRestricted = false)
         {
-            var apiBaseUrl = GetApiBaseUrl(config, request);
+            var routes = GetRoutes(config, request);
 
-            var links = new List<LinkType>
-            {
-                CreateOrderLink(apiBaseUrl, orderUuid, true, isRestricted),
-                CreateOrderBundleLink(apiBaseUrl, orderUuid, isRestricted)
-            };
-            return links.ToArray();
+            return Links(
+                (RelSelf, routes.Order(orderUuid, isRestricted)),
+                (RelOrderBundle, routes.OrderBundle(orderUuid))).ToArray();
         }
 
-        private LinkType CreateOrderBundleLink(string apiBaseUrl, Guid orderUuid, bool isRestricted = false)
+        private static List<LinkType> Links(params (string rel, string? href)[] links)
         {
-            LinkType link = CreateOrderLink(apiBaseUrl, orderUuid, false, isRestricted);
-            link.rel = RelOrderBundle;
-            return link;
+            return links
+                .Where(l => l.href != null)
+                .Select(l => new LinkType { rel = l.rel, href = l.href })
+                .ToList();
         }
 
-        private LinkType CreateCanDownloadLink(string apiBaseUrl)
+        private static IApiRoutes GetRoutes(IConfiguration config, HttpRequest request)
         {
-            return new LinkType
+            var apiBaseUrl = config["DownloadUrl"] + "api/";
+            var majorVersion = GetRequestedMajorVersion(request);
+
+            return majorVersion switch
             {
-                rel = RelCanDownload,
-                href = apiBaseUrl + "can-download"
-            };
-        }
-
-        private static LinkType CreateOrderLink(string apiBaseUrl, Guid? orderUuid = null, bool isSelf=false, bool isRestricted=false)
-        {
-            string href = apiBaseUrl + "order" + (isRestricted ? "-restricted" : "");
-
-            if (orderUuid.HasValue)
-                href = href + "/" + orderUuid.Value;
-
-            string rel = RelOrder;
-            if (isSelf)
-                rel = RelSelf;
-
-            return new LinkType
-            {
-                rel = rel,
-                href = href
+                4 => new V4Routes(apiBaseUrl + "v4/"),
+                3 => new V3Routes(apiBaseUrl + "v3/"),
+                // Unversioned routes (api/...) are served by the default version (v3).
+                _ => new V3Routes(apiBaseUrl),
             };
         }
 
-        private static LinkType CreateCapabilitiesLink(HttpRequest request, string metadataUuid, string apiBaseUrl)
+        private static int? GetRequestedMajorVersion(HttpRequest request)
         {
-            return new LinkType
+            // Matches the {version:apiVersion} segment of versioned routes, e.g. "4" or "4.0".
+            var version = request.RouteValues["version"]?.ToString();
+            if (string.IsNullOrWhiteSpace(version))
+                return null;
+
+            return int.TryParse(version.Split('.')[0], out var major) ? major : null;
+        }
+
+        private interface IApiRoutes
+        {
+            string Capabilities(string metadataUuid, HttpRequest request);
+            string Projections(string metadataUuid);
+            string Formats(string metadataUuid);
+            string Areas(string metadataUuid);
+            string Orders(bool isRestricted);
+            string Order(Guid orderUuid, bool isRestricted);
+            string? OrderBundle(Guid orderUuid);
+            string? CanDownload();
+        }
+
+        /// <summary>
+        /// api/[v3/]capabilities/{uuid}, api/[v3/]codelists/{type}/{uuid}, api/[v3/]order/{uuid}, ...
+        /// </summary>
+        private sealed class V3Routes(string baseUrl) : IApiRoutes
+        {
+            public string Capabilities(string metadataUuid, HttpRequest request)
             {
-                rel = RelCapabilities,
-                href = GetCapabilitiesUrl(request, metadataUuid, apiBaseUrl)
-            };
+                var currentUrl = $"{request.Scheme}://{request.Host}{request.PathBase}{request.Path}{request.QueryString}";
+                if (currentUrl.Contains("capabilities"))
+                    return currentUrl;
+                return $"{baseUrl}capabilities/{metadataUuid}";
+            }
+
+            public string Projections(string metadataUuid) => $"{baseUrl}codelists/projection/{metadataUuid}";
+            public string Formats(string metadataUuid) => $"{baseUrl}codelists/format/{metadataUuid}";
+            public string Areas(string metadataUuid) => $"{baseUrl}codelists/area/{metadataUuid}";
+            public string Orders(bool isRestricted) => $"{baseUrl}order";
+            public string Order(Guid orderUuid, bool isRestricted) => $"{baseUrl}order/{orderUuid}";
+            public string? OrderBundle(Guid orderUuid) => $"{baseUrl}order/{orderUuid}";
+            public string? CanDownload() => $"{baseUrl}can-download";
         }
 
-
-        private static LinkType CreateAreaLink(string metadataUuid, string apiBaseUrl)
+        /// <summary>
+        /// api/v4/datasets/{uuid}/capabilities, api/v4/datasets/{uuid}/codelists/{type},
+        /// api/v4/orders[/restricted]/{uuid}. Bundling and can-download are not part of v4.
+        /// </summary>
+        private sealed class V4Routes(string baseUrl) : IApiRoutes
         {
-            return new LinkType
-            {
-                rel = RelArea,
-                href = GetAreaUrl(metadataUuid, apiBaseUrl)
-            };
-        }
+            public string Capabilities(string metadataUuid, HttpRequest request) => $"{Dataset(metadataUuid)}/capabilities";
+            public string Projections(string metadataUuid) => $"{Dataset(metadataUuid)}/codelists/projection";
+            public string Formats(string metadataUuid) => $"{Dataset(metadataUuid)}/codelists/format";
+            public string Areas(string metadataUuid) => $"{Dataset(metadataUuid)}/codelists/area";
+            public string Orders(bool isRestricted) => $"{baseUrl}orders{(isRestricted ? "/restricted" : "")}";
+            public string Order(Guid orderUuid, bool isRestricted) => $"{baseUrl}orders/{(isRestricted ? "restricted/" : "")}{orderUuid}";
+            public string? OrderBundle(Guid orderUuid) => null;
+            public string? CanDownload() => null;
 
-        private static LinkType CreateFormatLink(string metadataUuid, string apiBaseUrl)
-        {
-            return new LinkType
-            {
-                rel = RelFormat,
-                href = GetFormatUrl(metadataUuid, apiBaseUrl)
-            };
-        }
-
-        private static LinkType CreateProjectionLink(string metadataUuid, string apiBaseUrl)
-        {
-            return new LinkType
-            {
-                rel = RelProjection,
-                href = GetProjectionUrl(metadataUuid, apiBaseUrl)
-            };
-        }
-
-        private static string GetCapabilitiesUrl(HttpRequest request, string metadataUuid, string apiBaseUrl)
-        {
-            var currentUrl = $"{request.Scheme}://{request.Host}{request.PathBase}{request.Path}{request.QueryString}";
-            if (currentUrl.Contains("capabilities"))
-                return currentUrl;
-            return GetTemplatedUrlIfEmptyParam(apiBaseUrl + "capabilities/", metadataUuid);
-        }
-
-        private static string GetAreaUrl(string metadataUuid, string apiBaseUrl)
-        {
-            return GetTemplatedUrlIfEmptyParam(apiBaseUrl + "codelists/area/", metadataUuid);
-        }
-
-        private static string GetFormatUrl(string metadataUuid, string apiBaseUrl)
-        {
-            return GetTemplatedUrlIfEmptyParam(apiBaseUrl + "codelists/format/", metadataUuid);
-        }
-
-        private static string GetProjectionUrl(string metadataUuid, string apiBaseUrl)
-        {
-            return GetTemplatedUrlIfEmptyParam(apiBaseUrl + "codelists/projection/", metadataUuid);
-        }
-
-        private static string GetTemplatedUrlIfEmptyParam(string baseUrl, string metadataUuid)
-        {
-            if (string.IsNullOrWhiteSpace(metadataUuid))
-                return baseUrl + "{metadataUuid}";
-
-            return baseUrl + metadataUuid;
-        }
-
-        private static string GetApiBaseUrl(IConfiguration config, HttpRequest request)
-        {
-            return config["DownloadUrl"] + "api/" + GetVersion(request);
-        }
-
-        private static string GetVersion(HttpRequest request)
-        {
-            var currentUrl = $"{request.Scheme}://{request.Host}{request.PathBase}{request.Path}{request.QueryString}";
-
-            if (currentUrl.Contains("api/v4/"))
-                return "v4/";
-            if (currentUrl.Contains("api/v3/"))
-                return "v3/";
-            else
-                return "";
+            private string Dataset(string metadataUuid) => $"{baseUrl}datasets/{metadataUuid}";
         }
     }
 }
