@@ -26,7 +26,8 @@ namespace Geonorge.Download.Services
                 mapSelectionLayer = dataset.MapSelectionLayer,
                 accessConstraintRequiredRole = dataset.AccessConstraintRequiredRole,
                 distributedBy = config["DistributedBy"],
-                _links = new LinkCreator().CreateCapabilityLinks(config, request, metadataUuid).ToArray()
+                _links = new LinkCreator().CreateCapabilityLinks(config, request, metadataUuid,
+                    isRestricted: !string.IsNullOrWhiteSpace(dataset.AccessConstraint) || !string.IsNullOrWhiteSpace(dataset.AccessConstraintRequiredRole)).ToArray()
             };
         }
 
