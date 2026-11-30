@@ -65,7 +65,7 @@ namespace Geonorge.Download.Controllers.Api.V4
         }
 
         /// <summary>
-        /// Creates an order containing restricted datasets. Requires a valid TokenX access token
+        /// Creates an order containing restricted datasets. Requires a valid Ansattporten access token
         /// and Altinn access to download datasets on behalf of an organisation.
         /// </summary>
         /// <param name="order">OrderType model</param>
