@@ -223,14 +223,17 @@ namespace Geonorge.Download.Controllers.Api.V4
 
         private FileType[] ConvertToFiles(List<OrderItem> orderItems, Guid orderUuid)
         {
-            var urlBuilder = new DownloadUrlBuilderV4(config).OrderId(orderUuid);
             var files = new List<FileType>();
             foreach (var item in orderItems)
                 files.Add(new FileType
                 {
                     name = item.FileName,
                     downloadUrl = item.IsReadyForDownload()
-                        ? urlBuilder.FileId(item.Uuid).Build()
+                        ? new DownloadUrlBuilderV4(config)
+                            .OrderId(orderUuid)
+                            .FileId(item.Uuid)
+                            .Restricted(item.AccessConstraint?.IsRestricted() == true)
+                            .Build()
                         : null,
                     fileId = item.Uuid.ToString(),
                     area = item.Area,
