@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Input to data.download (sent by Geonorge.Download/Services/Auth/OpaClient.cs)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "token": {
+      "description": "Ansattporten access token (JWT).",
+      "type": "string"
+    },
+    "requiredRoles": {
+      "description": "Roles required per dataset, keyed by metadata UUID. Omitted when only valid_token is queried.",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "description": "Roles granting access to the dataset. Null or empty when no role is required.",
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

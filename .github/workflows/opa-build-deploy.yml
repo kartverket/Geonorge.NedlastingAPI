@@ -1,16 +1,70 @@
-name: Build OPA Bundle
+name: Build/Deploy OPA Bundle
 
 on:
   push:
     branches:
+      - main
       - dev
     paths:
-      - '.opa/**'
+      - '.policies/opa/**'
 
 env:
   REGISTRY: ghcr.io
   BUNDLE_NAME: kartverket/geonorge-nedlastingapi/opa-bundle
-  DEPLOY_PATH: env/atkv3-dev/datadeling-geonorge/geonorge-nedlasting-api-opa-bundle-version
+  DEPLOY_PATH: ${{ github.ref_name == 'main' && 'env/atkv3-prod/datadeling-geonorge/geonorge-nedlasting-api-opa-bundle-version' || 'env/atkv3-dev/datadeling-geonorge/geonorge-nedlasting-api-opa-bundle-version' }}
+
+# permissions:
+#   contents: read            # for å kunne bygge fra repoet
+#   packages: write           # for å kunne pushe til GHCR
+#   id-token: write           # for å kunne generere en OIDC-token for å signere provenance-attestasjonen med Sigstore
+#   attestations: write       # for å kunne publisere provenance-attestasjonen i GitHubs attestasjonssystem
+#   artifact-metadata: write  # for å kunne opprette en storage record for bundlen på organisasjonens «linked artifacts»-side
+#   security-events: write    # for å kunne laste opp sarif-resultatet av `regal lint` i GitHub Advanced Security
+#   actions: read             # for å kunne hente metadata om workflowen som bygger bundlen og inkludere det i provenance-attestasjonen
+
+# jobs:
+#   build:
+#     uses: kartverket/github-workflows/.github/workflows/build-and-push-opa-bundle.yml@v5.1.2
+#     with:
+#       # artifact-name (**påkrevd**) er navnet på det resulterende artefakten i GHCR (uten tag).
+#       # Den er nødt til å starte med `ghcr.io/kartverket/<repo>`.
+#       artifact-name: ghcr.io/kartverket/geonorge-nedlastingapi/opa-bundle
+
+#       # path (**påkrevd**) spesifiserer hvilken katalog det skal bygges en OPA bundle fra.
+#       # Katalogen kan inneholde policyer skrevet i Rego og
+#       path: .policies/opa
+
+#       # push er en boolean som spesifiserer om den bygde bundlen skal pushes til GHCR eller ikke.
+#       # Defaulter til `true`.
+#       push: true
+
+#       # additional-tags` er en kommaseparert liste med ekstra tags som artefakten som pushes til GHCR skal tagges med.
+#       # Workflowen vil alltid tagge artefakten med `sha256-<sha256sum av bygd bundle>` for å unngå opplasting av duplikate bundles.
+#       additional-tags: ${{ github.ref_name }}
+
+#       # test er en boolean som spesifiserer om `opa test` skal kjøres før bygging.
+#       # Alle tester definert i filer som slutter på `_test.rego` i `path`-katalogen vil da kjøres.
+#       # Defaulter til `false`.
+#       test: true
+
+#       # lint er en boolean som spesifiserer om `regal lint` skal kjøres før bygging.
+#       # Alle Rego-filer definert i `path`-katalogen vil da bli lintet.
+#       # Defaulter til `false`.
+#       lint: true
+
+#       # lint-config-file spesifiserer en filsti til en Regal-konfigurasjonsfil som brukes under linting.
+#       # Hvordan du konfigurerer Regal gjennom en slik fil kan du lese mer om på https://www.openpolicyagent.org/projects/regal/configuration.
+#       lint-config-file: .policies/.regal/config.yaml
+
+#       # check er en boolean som spesifiserer om `opa check` skal kjøres før bygging.
+#       # Alle filer definert i `path`-katalogen vil da bli statisk validert.
+#       # Defaulter til `false`.
+#       check: true
+
+#       # check-schema-path er en sti til en JSON Schema-mappe eller fil som brukes under `opa check` for å
+#       # validere at reglene dine samsvarer med skjemaet for `input` og `data`.
+#       # Pek på fila, ikke mappa: med en mappe brukes skjemaene kun via `# METADATA schemas:`-annotasjoner.
+#       check-schema-path: .policies/opa-schemas/input.json
 
 jobs:
   build:
@@ -37,7 +91,7 @@ jobs:
       - name: Test OPA policies
         run: |
           echo "Running OPA policy tests..."
-          opa test .opa -v
+          opa test .policies/opa -v
           echo "All tests passed!"
 
       - name: Setup ORAS
@@ -45,7 +99,7 @@ jobs:
 
       - name: Build OPA bundle
         run: |
-          opa build -b .opa --ignore "*_test.rego" -o bundle.tar.gz
+          opa build -b .policies/opa --ignore "*_test.rego" -o bundle.tar.gz
           echo "Bundle contents:"
           tar -tzf bundle.tar.gz
 

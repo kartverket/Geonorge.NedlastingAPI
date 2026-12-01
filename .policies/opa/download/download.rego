@@ -22,7 +22,9 @@ pdp_resource := {
 	"resourceAttributes": [{"type": "urn:kv:geonorge", "id": "dataset"}],
 }
 
-# Lets the backend tell an invalid token (401) from a denied order (403) in one query.
+# METADATA
+# description: Lets the backend tell an invalid token (401) from a denied order (403) in one query.
+# entrypoint: true
 decision := {
 	"valid_token": valid_token,
 	"can_order": can_order,
@@ -47,6 +49,8 @@ default pid := null
 
 pid := claims.pid if valid_token
 
+# METADATA
+# entrypoint: true
 default valid_token := false
 
 valid_token if {

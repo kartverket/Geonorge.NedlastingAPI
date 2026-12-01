@@ -139,7 +139,7 @@ services:
     image: openpolicyagent/opa:latest
     command: ["run", "--server", "--addr", ":3010", "--ignore", "*_test.rego", "--bundle", "/policies"]
     volumes:
-      - ./.opa:/policies:ro
+      - ./.policies/opa:/policies:ro
     ports:
       - "3010:3010"
       # - "3000:3000" # texas (TokenX, disabled until token exchange is reintroduced)

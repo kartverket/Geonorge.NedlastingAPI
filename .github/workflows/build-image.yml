@@ -6,7 +6,7 @@ on:
       - main
       - dev
     paths-ignore:
-      - ".opa/**"
+      - ".policies/**"
   workflow_dispatch:
 
 permissions:
