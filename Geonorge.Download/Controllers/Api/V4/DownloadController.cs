@@ -110,7 +110,10 @@ namespace Geonorge.Download.Controllers.Api.V4
                 return Forbid();
 
             var downloadUrl = item.DownloadUrl.Replace("http://", "https://");
-            return Redirect(downloadUrl);
+
+            await downloadService.StreamRemoteFileToResponseAsync(HttpContext, downloadUrl);
+
+            return new EmptyResult(); 
         }
 
 
