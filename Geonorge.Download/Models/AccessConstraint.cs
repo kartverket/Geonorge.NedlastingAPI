@@ -12,7 +12,7 @@ namespace Geonorge.Download.Models
         public string RequiredRole { get; set; }
         public List<string> RequiredRoles { get; set; }
 
-        public bool IsOpen() => string.IsNullOrWhiteSpace(Constraint);
+        public bool IsOpen() => string.IsNullOrWhiteSpace(Constraint) && string.IsNullOrWhiteSpace(RequiredRole);
 
         public bool IsRestricted() => !IsOpen();
 

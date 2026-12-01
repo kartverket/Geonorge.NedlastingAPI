@@ -22,5 +22,22 @@ namespace Geonorge.Download.Tests.Models
 
             Assert.Equal($"{BaseUrl}{expectedPath}{OrderUuid}/{FileId}", url);
         }
+        [Fact]
+        public void SingleFileRestricted()
+        {
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["DownloadUrl"] = BaseUrl })
+                .Build();
+
+            var orderItem = new OrderItem
+            {
+                Uuid = FileId,
+                AccessConstraint = new AccessConstraint("", ["nd.filnedlasting"])
+            };
+
+            var url = new DownloadUrlBuilderV4(config).OrderId(OrderUuid).FileId(FileId).Restricted(orderItem.AccessConstraint?.IsRestricted() == true).Build();
+
+            Assert.Equal($"{BaseUrl}api/v4/orders/restricted/{OrderUuid}/{FileId}", url);
+        }
     }
 }
