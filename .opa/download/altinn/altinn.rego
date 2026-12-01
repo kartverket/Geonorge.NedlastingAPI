@@ -35,9 +35,24 @@ pdp_permit(request, acr) if {
 		"timeout": "10s",
 		"raise_error": false,
 	})
+	log_pdp_error(response)
 	response.status_code == 200
 	response.body.permit == true
 	auth_level_sufficient(object.get(response.body, "minimumAuthenticationLevel", null), acr)
+}
+
+# Always succeeds so it never short-circuits `pdp_permit`; only prints on failure.
+# With `raise_error: false`, network errors/timeouts give status_code 0 and an `error` object.
+log_pdp_error(response) if response.status_code == 200
+
+log_pdp_error(response) if {
+	response.status_code != 200
+	print(
+		"altinn-pdp request failed:",
+		"status", response.status_code,
+		"error", object.get(response, "error", null),
+		"body", object.get(response, "raw_body", null),
+	)
 }
 
 # The PDP does not enforce `minimumAuthenticationLevel` itself; the caller must.
