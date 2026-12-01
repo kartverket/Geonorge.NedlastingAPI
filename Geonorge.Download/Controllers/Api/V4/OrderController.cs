@@ -244,7 +244,8 @@ namespace Geonorge.Download.Controllers.Api.V4
                     projection = item.Projection,
                     projectionName = item.ProjectionName,
                     status = item.Status.ToString(),
-                    metadataName = item.MetadataName
+                    metadataName = item.MetadataName,
+                    isRestricted = item.AccessConstraint?.IsRestricted() == true
                 });
             return files.ToArray();
         }
