@@ -809,6 +809,8 @@ namespace Geonorge.NedlastingApi.V3 {
         private string areaNameField;
         
         private string projectionNameField;
+
+        private bool isRestrictedField;
         
         private LinkType[] _linksField;
         
@@ -954,6 +956,17 @@ namespace Geonorge.NedlastingApi.V3 {
             }
         }
         
+        /// <remarks/>
+        [System.Xml.Serialization.XmlElementAttribute(IsNullable=true)]
+        public bool isRestricted {
+            get {
+                return this.isRestrictedField;
+            }
+            set {
+                this.isRestrictedField = value;
+            }
+        }
+
         /// <remarks/>
         [System.Xml.Serialization.XmlArrayAttribute(IsNullable=true)]
         [System.Xml.Serialization.XmlArrayItemAttribute("_links", Namespace="http://www.kxml.no/rest/1.0", IsNullable=false)]

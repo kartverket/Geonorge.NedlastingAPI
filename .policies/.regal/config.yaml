@@ -1,0 +1,8 @@
+rules:
+  testing:
+    print-or-trace-call:
+      level: error
+      ignore:
+        files:
+          # Logs failed Altinn PDP calls on purpose.
+          - "**/download/altinn/altinn.rego"

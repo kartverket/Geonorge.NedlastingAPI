@@ -144,6 +144,9 @@ namespace Geonorge.Download.Services
 
             SaveOrder(order);
 
+            // Access constraints are not persisted; load them so the receipt gets restricted download URLs.
+            order.AddAccessConstraints(GetAccessRestrictionsForOrder(order));
+
             clipperService.SendClippingRequests(clippableOrderItems, order.email);
 
             // if (clippableOrderItems.Count > 0)

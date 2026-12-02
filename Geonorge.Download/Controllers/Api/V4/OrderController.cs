@@ -65,7 +65,7 @@ namespace Geonorge.Download.Controllers.Api.V4
         }
 
         /// <summary>
-        /// Creates an order containing restricted datasets. Requires a valid TokenX access token
+        /// Creates an order containing restricted datasets. Requires a valid Ansattporten access token
         /// and Altinn access to download datasets on behalf of an organisation.
         /// </summary>
         /// <param name="order">OrderType model</param>
@@ -223,14 +223,17 @@ namespace Geonorge.Download.Controllers.Api.V4
 
         private FileType[] ConvertToFiles(List<OrderItem> orderItems, Guid orderUuid)
         {
-            var urlBuilder = new DownloadUrlBuilderV4(config).OrderId(orderUuid);
             var files = new List<FileType>();
             foreach (var item in orderItems)
                 files.Add(new FileType
                 {
                     name = item.FileName,
                     downloadUrl = item.IsReadyForDownload()
-                        ? urlBuilder.FileId(item.Uuid).Build()
+                        ? new DownloadUrlBuilderV4(config)
+                            .OrderId(orderUuid)
+                            .FileId(item.Uuid)
+                            .Restricted(item.AccessConstraint?.IsRestricted() == true)
+                            .Build()
                         : null,
                     fileId = item.Uuid.ToString(),
                     area = item.Area,
@@ -241,7 +244,8 @@ namespace Geonorge.Download.Controllers.Api.V4
                     projection = item.Projection,
                     projectionName = item.ProjectionName,
                     status = item.Status.ToString(),
-                    metadataName = item.MetadataName
+                    metadataName = item.MetadataName,
+                    isRestricted = item.AccessConstraint?.IsRestricted() == true
                 });
             return files.ToArray();
         }

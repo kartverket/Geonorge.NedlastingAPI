@@ -6,9 +6,10 @@ import data.download
 import data.download.altinn
 
 valid_claims := {
-	"active": true,
+	"iss": download.expected_issuer,
 	"aud": download.expected_audience,
-	"client_id": allowed_client,
+	"client_id": min(download.allowed_clients),
+	"exp": (time.now_ns() / 1000000000) + 300,
 	"pid": "15819099887",
 	"acr": "high",
 	"authorization_details": [{
@@ -20,32 +21,15 @@ valid_claims := {
 	}],
 }
 
-allowed_client := min(download.allowed_clients)
+# The policy does not verify signatures (ztoperator does), so any key will do.
+token(claims) := io.jwt.encode_sign({"alg": "HS256", "typ": "JWT"}, claims, {"kty": "oct", "k": "dGVzdC1rZXk"})
 
-introspect_ok(body) := {"status_code": 200, "body": body}
+valid_token := token(valid_claims)
 
-mock_valid(req) := introspect_ok(valid_claims) if {
-	req.method == "POST"
-	req.url == download.introspection_url
-	req.body == {"identity_provider": "tokenx", "token": "good-token"}
-}
+with_claims(overrides) := token(object.union(valid_claims, overrides))
 
-mock_inactive(_) := introspect_ok({"active": false})
-
-mock_wrong_aud(_) := introspect_ok(object.union(valid_claims, {"aud": "other:ns:app"}))
-
-mock_aud_list(_) := introspect_ok(object.union(valid_claims, {"aud": ["other:ns:app", download.expected_audience]}))
-
-mock_wrong_client(_) := introspect_ok(object.union(valid_claims, {"client_id": "other:ns:app"}))
-
-mock_missing_client(_) := introspect_ok(object.remove(valid_claims, {"client_id"}))
-
-mock_server_error(_) := {"status_code": 500, "body": {}}
-
-# Introspection succeeds; PDP permits only the expected request for org 314246756.
-mock_full(req) := introspect_ok(valid_claims) if req.url == download.introspection_url
-
-mock_full(req) := {"status_code": 200, "body": {"permit": permitted}} if {
+# PDP permits only the expected request for org 314246756.
+mock_pdp(req) := {"status_code": 200, "body": {"permit": permitted}} if {
 	req.url == altinn.pdp_url
 	permitted := req.body == {
 		"pid": "15819099887",
@@ -56,65 +40,69 @@ mock_full(req) := {"status_code": 200, "body": {"permit": permitted}} if {
 	}
 }
 
-mock_pdp_deny(req) := introspect_ok(valid_claims) if req.url == download.introspection_url
-
 mock_pdp_deny(req) := {"status_code": 200, "body": {"permit": false}} if req.url == altinn.pdp_url
 
-mock_invalid_token(req) := introspect_ok({"active": false}) if req.url == download.introspection_url
-
-mock_invalid_token(req) := {"status_code": 200, "body": {"permit": true}} if req.url == altinn.pdp_url
+mock_pdp_permit_all(req) := {"status_code": 200, "body": {"permit": true}} if req.url == altinn.pdp_url
 
 test_valid_token if {
-	download.valid_token with input as {"token": "good-token"} with http.send as mock_valid
+	download.valid_token with input as {"token": valid_token}
 }
 
 test_valid_token_aud_as_list if {
-	download.valid_token with input as {"token": "t"} with http.send as mock_aud_list
+	download.valid_token with input as {"token": with_claims({"aud": ["other", download.expected_audience]})}
 }
 
-test_token_invalid_inactive if {
-	not download.valid_token with input as {"token": "t"} with http.send as mock_inactive
+test_token_invalid_wrong_issuer if {
+	not download.valid_token with input as {"token": with_claims({"iss": "https://ansattporten.no"})}
 }
 
 test_token_invalid_wrong_audience if {
-	not download.valid_token with input as {"token": "t"} with http.send as mock_wrong_aud
+	not download.valid_token with input as {"token": with_claims({"aud": "other"})}
 }
 
 test_token_invalid_wrong_client if {
-	not download.valid_token with input as {"token": "t"} with http.send as mock_wrong_client
+	not download.valid_token with input as {"token": with_claims({"client_id": "other"})}
 }
 
 test_token_invalid_missing_client if {
-	not download.valid_token with input as {"token": "t"} with http.send as mock_missing_client
+	not download.valid_token with input as {"token": token(object.remove(valid_claims, {"client_id"}))}
 }
 
-test_token_invalid_introspection_error if {
-	not download.valid_token with input as {"token": "t"} with http.send as mock_server_error
+test_token_invalid_expired if {
+	not download.valid_token with input as {"token": with_claims({"exp": (time.now_ns() / 1000000000) - 1})}
+}
+
+test_token_invalid_missing_exp if {
+	not download.valid_token with input as {"token": token(object.remove(valid_claims, {"exp"}))}
+}
+
+test_token_invalid_malformed if {
+	not download.valid_token with input as {"token": "not-a-jwt"}
 }
 
 test_token_invalid_missing_token if {
-	not download.valid_token with input as {} with http.send as mock_valid
+	not download.valid_token with input as {}
 }
 
 test_token_invalid_empty_token if {
-	not download.valid_token with input as {"token": ""} with http.send as mock_valid
+	not download.valid_token with input as {"token": ""}
 }
 
 test_allow_when_pdp_permits if {
-	download.can_order with input as {"token": "t"} with http.send as mock_full
+	download.can_order with input as {"token": valid_token} with http.send as mock_pdp
 }
 
 test_permitted_org_numbers_only_pdp_permitted if {
-	orgs := download.permitted_org_numbers with input as {"token": "t"} with http.send as mock_full
+	orgs := download.permitted_org_numbers with input as {"token": valid_token} with http.send as mock_pdp
 	orgs == {"314246756"}
 }
 
 test_deny_when_pdp_denies if {
-	not download.can_order with input as {"token": "t"} with http.send as mock_pdp_deny
+	not download.can_order with input as {"token": valid_token} with http.send as mock_pdp_deny
 }
 
 test_deny_when_token_invalid_even_if_pdp_permits if {
-	not download.can_order with input as {"token": "t"} with http.send as mock_invalid_token
+	not download.can_order with input as {"token": with_claims({"aud": "other"})} with http.send as mock_pdp_permit_all
 }
 
 test_decision_valid_and_permitted if {
@@ -124,7 +112,7 @@ test_decision_valid_and_permitted if {
 		"role_sufficient": false,
 		"pid": valid_claims.pid,
 	}
-		with input as {"token": "t"} with http.send as mock_full
+		with input as {"token": valid_token} with http.send as mock_pdp
 }
 
 test_decision_valid_but_denied if {
@@ -134,7 +122,7 @@ test_decision_valid_but_denied if {
 		"role_sufficient": false,
 		"pid": valid_claims.pid,
 	}
-		with input as {"token": "t"} with http.send as mock_pdp_deny
+		with input as {"token": valid_token} with http.send as mock_pdp_deny
 }
 
 test_decision_invalid_token if {
@@ -144,7 +132,7 @@ test_decision_invalid_token if {
 		"role_sufficient": false,
 		"pid": null,
 	}
-		with input as {"token": "t"} with http.send as mock_invalid_token
+		with input as {"token": with_claims({"aud": "other"})} with http.send as mock_pdp_permit_all
 }
 
 test_role_sufficient_when_all_have_role_or_null if {

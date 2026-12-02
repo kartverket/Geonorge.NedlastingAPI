@@ -4,13 +4,13 @@ import rego.v1
 
 import data.download.altinn
 
-introspection_url := "http://localhost:3000/api/v1/introspect"
+expected_issuer := "https://test.ansattporten.no"
 
-# This API's TokenX identity.
-expected_audience := "atkv3-dev:datadeling-geonorge:geonorge-nedlasting-api"
+# The Ansattporten client shared by the calling app and this API.
+expected_audience := "f681a685-c295-4bb8-a020-a52982a5344a"
 
 # Applications permitted to call this API (matched against the `client_id` claim).
-allowed_clients := {"atkv3-dev:geonorge-ny-kartkatalog-dev:kartkatalog-backend"}
+allowed_clients := {expected_audience}
 
 # Altinn main resource granted at Ansattporten login.
 altinn_main_resource := "urn:altinn:resource:kv-geonorge"
@@ -22,7 +22,9 @@ pdp_resource := {
 	"resourceAttributes": [{"type": "urn:kv:geonorge", "id": "dataset"}],
 }
 
-# Lets the backend tell an invalid token (401) from a denied order (403) in one query.
+# METADATA
+# description: Lets the backend tell an invalid token (401) from a denied order (403) in one query.
+# entrypoint: true
 decision := {
 	"valid_token": valid_token,
 	"can_order": can_order,
@@ -47,13 +49,18 @@ default pid := null
 
 pid := claims.pid if valid_token
 
+# METADATA
+# entrypoint: true
 default valid_token := false
 
 valid_token if {
-	claims.active == true
+	claims.iss == expected_issuer
 	audience_valid
 	claims.client_id in allowed_clients
+	not_expired
 }
+
+not_expired if time.now_ns() < claims.exp * 1000000000
 
 # `aud` may be a single string or a list.
 audience_valid if claims.aud == expected_audience
@@ -63,20 +70,13 @@ audience_valid if {
 	expected_audience in claims.aud
 }
 
-claims := response.body if {
+# The signature, issuer, audience and expiry of the Ansattporten access token are validated by
+# ztoperator before the request reaches the API, so the payload is only decoded here.
+# The claim checks in `valid_token` are a safeguard, not a substitute for that validation.
+claims := payload if {
 	is_string(input.token)
 	input.token != ""
-	response := http.send({
-		"method": "POST",
-		"url": introspection_url,
-		"headers": {"Content-Type": "application/json"},
-		"body": {
-			"identity_provider": "tokenx",
-			"token": input.token,
-		},
-		"raise_error": false,
-	})
-	response.status_code == 200
+	[_, payload, _] := io.jwt.decode(input.token)
 }
 
 default role_sufficient := false

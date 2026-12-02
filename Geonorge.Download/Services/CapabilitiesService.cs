@@ -85,9 +85,7 @@ namespace Geonorge.Download.Services
         {
             string? limitMunicipalityCode = "";
 
-            var areasQuery = (from p in dbContext.FileList
-                              where p.Dataset.MetadataUuid == metadataUuid
-                              select new { inndeling = p.Division, inndelingsverdi = p.DivisionKey, projeksjon = p.Projection, format = p.Format }).Distinct().ToList();
+            var areasQuery = GetAreaFiles(dbContext.FileList.Where(p => p.Dataset.MetadataUuid == metadataUuid));
 
             var dataset = (from d in dbContext.FileList
                                 where d.Dataset.MetadataUuid == metadataUuid
@@ -121,75 +119,13 @@ namespace Geonorge.Download.Services
                     limitMunicipalityCode = principal.MunicipalityCode();
                     if (!string.IsNullOrEmpty(limitMunicipalityCode))
                     {
-                            areasQuery = (from p in dbContext.FileList
-                                          where p.Dataset.MetadataUuid == metadataUuid
-                                          && p.Division == "kommune" && p.DivisionKey == limitMunicipalityCode
-                                          select new { inndeling = p.Division, inndelingsverdi = p.DivisionKey, projeksjon = p.Projection, format = p.Format }).Distinct().ToList();
+                            areasQuery = GetAreaFiles(dbContext.FileList.Where(p => p.Dataset.MetadataUuid == metadataUuid
+                                && p.Division == "kommune" && p.DivisionKey == limitMunicipalityCode));
                     }
                 }
             }
 
-            List<AreaType> areas = new List<AreaType>();
-
-            foreach (var area in areasQuery.Select(a => new { a.inndeling, a.inndelingsverdi }).Distinct() )
-            { 
-            AreaType a1 = new AreaType();
-            a1.type = area.inndeling;
-            a1.code = area.inndelingsverdi;
-            a1.name = registerFetcher.GetArea(a1.type, a1.code).name;
-            areas.Add(a1);
-            }
-
-            areas = areas.OrderBy(o => o.type).ThenBy(n => n.name).ToList();
-
-            for (int i = 0; i < areas.Count(); i++)
-            {
-                string type = areas[i].type;
-                string code = areas[i].code;
-
-                List<ProjectionType> projections = new List<ProjectionType>();
-
-                foreach (var data in areasQuery.Where(p => p.inndeling == type && p.inndelingsverdi == code).Select(a => new { a.projeksjon }).Distinct())
-                {
-                    var projectionFormats = areasQuery.Where(p => p.inndeling == type && p.inndelingsverdi == code && p.projeksjon == data.projeksjon).Select(a => new { a.format }).Distinct();
-
-                    List<FormatType> formatList = new List<FormatType>();
-                    foreach (var format in projectionFormats)
-                        formatList.Add(new FormatType { name = format.format });
-
-                    projections.Add(new ProjectionType
-                    {
-                        code = data.projeksjon,
-                        codespace = registerFetcher.GetProjection(data.projeksjon).codespace,
-                        name = registerFetcher.GetProjection(data.projeksjon).name,
-                        formats = formatList.ToArray()
-                    });
-                }
-
-                areas[i].projections = projections.ToArray();
-
-                List<FormatType> formats = new List<FormatType>();
-
-                foreach (var data in areasQuery.Where(p => p.inndeling == type && p.inndelingsverdi == code).Select(a => new { a.format }).Distinct())
-                {
-                    {
-                        var formatProjections = areasQuery.Where(p => p.inndeling == type && p.inndelingsverdi == code && p.format == data.format).Select(a => new { a.projeksjon }).Distinct();
-
-                        List<ProjectionType> projectionList = new List<ProjectionType>();
-                        foreach (var projection in formatProjections)
-                            projectionList.Add(new ProjectionType
-                            {
-                              code = projection.projeksjon,
-                              codespace = registerFetcher.GetProjection(projection.projeksjon).codespace,
-                              name = registerFetcher.GetProjection(projection.projeksjon).name,
-                            });
-
-                        formats.Add(new FormatType { name = data.format, projections = projectionList.ToArray() });
-                    }
-
-                    areas[i].formats = formats.ToArray();
-                }
-            }
+            var areas = CreateAreasWithProjectionsAndFormats(areasQuery);
 
             if(areas.Count == 0 && metadataUuid == "b49478fd-038e-4c2c-ae28-dda1958a8048") 
             {
@@ -202,22 +138,66 @@ namespace Geonorge.Download.Services
 
         public List<AreaType> GetAllAreas(string metadataUuid)
         {
-            var areasQuery = (from p in dbContext.FileList
-                              where p.Dataset.MetadataUuid == metadataUuid
-                              select new { p.Division, p.DivisionKey }).Distinct().ToList();
+            var areasQuery = GetAreaFiles(dbContext.FileList.Where(p => p.Dataset.MetadataUuid == metadataUuid));
 
-            List<AreaType> areas = new List<AreaType>();
-            foreach (var area in areasQuery)
-            {
-                areas.Add(new AreaType
+            return CreateAreasWithProjectionsAndFormats(areasQuery);
+        }
+
+        private sealed record AreaFile(string? Division, string? DivisionKey, string? Projection, string? Format);
+
+        private static List<AreaFile> GetAreaFiles(IQueryable<Models.File> files)
+        {
+            return files
+                .Select(p => new { p.Division, p.DivisionKey, p.Projection, p.Format })
+                .Distinct()
+                .AsEnumerable()
+                .Select(p => new AreaFile(p.Division, p.DivisionKey, p.Projection, p.Format))
+                .ToList();
+        }
+
+        /// <summary>
+        /// Groups files by area and lists, for each area, the available projections (with their formats)
+        /// and formats (with their projections). Areas are ordered by type and name.
+        /// </summary>
+        private List<AreaType> CreateAreasWithProjectionsAndFormats(List<AreaFile> files)
+        {
+            return files
+                .GroupBy(f => new { f.Division, f.DivisionKey })
+                .Select(area => new AreaType
                 {
-                    type = area.Division,
-                    code = area.DivisionKey,
-                    name = registerFetcher.GetArea(area.Division, area.DivisionKey).name
-                });
-            }
+                    type = area.Key.Division,
+                    code = area.Key.DivisionKey,
+                    name = registerFetcher.GetArea(area.Key.Division, area.Key.DivisionKey).name,
+                    projections = area
+                        .GroupBy(f => f.Projection)
+                        .Select(projection => CreateProjection(projection.Key, projection.Select(f => f.Format).Distinct()
+                            .Select(format => new FormatType { name = format }).ToArray()))
+                        .ToArray(),
+                    formats = area
+                        .GroupBy(f => f.Format)
+                        .Select(format => new FormatType
+                        {
+                            name = format.Key,
+                            projections = format.Select(f => f.Projection).Distinct()
+                                .Select(projection => CreateProjection(projection, null)).ToArray()
+                        })
+                        .ToArray()
+                })
+                .OrderBy(a => a.type)
+                .ThenBy(a => a.name)
+                .ToList();
+        }
 
-            return areas;
+        private ProjectionType CreateProjection(string? code, FormatType[]? formats)
+        {
+            var projection = registerFetcher.GetProjection(code);
+            return new ProjectionType
+            {
+                code = code,
+                codespace = projection.codespace,
+                name = projection.name,
+                formats = formats
+            };
         }
 
         public List<FormatType> GetFormats(string metadataUuid)
@@ -265,72 +245,10 @@ namespace Geonorge.Download.Services
         private List<AreaType> GetAreasEiendoms(List<Eiendom> eiendoms, string metadataUuid)
         {
             var municipalities = eiendoms.Select(e => e.kommunenr).Distinct().ToArray();
-            var areasQuery = (from p in dbContext.FileList
-                              where p.Dataset.MetadataUuid == metadataUuid
-                              && p.Division == "kommune" && municipalities.Contains(p.DivisionKey)
-                              select new { inndeling = p.Division, inndelingsverdi = p.DivisionKey, projeksjon = p.Projection, format = p.Format }).Distinct().ToList();
+            var areasQuery = GetAreaFiles(dbContext.FileList.Where(p => p.Dataset.MetadataUuid == metadataUuid
+                && p.Division == "kommune" && municipalities.Contains(p.DivisionKey)));
 
-            List<AreaType> areas = new List<AreaType>();
-
-            foreach (var area in areasQuery.Select(a => new { a.inndeling, a.inndelingsverdi }).Distinct())
-            {
-                AreaType a1 = new AreaType();
-                a1.type = area.inndeling;
-                a1.code = area.inndelingsverdi;
-                a1.name = registerFetcher.GetArea(area.inndeling, area.inndelingsverdi).name;
-                areas.Add(a1);
-            }
-
-            areas = areas.OrderBy(o => o.type).ThenBy(n => n.name).ToList();
-
-            for (int i = 0; i < areas.Count(); i++)
-            {
-                string type = areas[i].type;
-                string code = areas[i].code;
-
-                List<ProjectionType> projections = new List<ProjectionType>();
-
-                foreach (var data in areasQuery.Where(p => p.inndeling == type && p.inndelingsverdi == code).Select(a => new { a.projeksjon }).Distinct())
-                {
-                    var projectionFormats = areasQuery.Where(p => p.inndeling == type && p.inndelingsverdi == code && p.projeksjon == data.projeksjon).Select(a => new { a.format }).Distinct();
-
-                    List<FormatType> formatList = new List<FormatType>();
-                    foreach (var format in projectionFormats)
-                        formatList.Add(new FormatType { name = format.format });
-
-                    projections.Add(new ProjectionType
-                    {
-                        code = data.projeksjon,
-                        codespace = registerFetcher.GetProjection(data.projeksjon).codespace,
-                        name = registerFetcher.GetProjection(data.projeksjon).name,
-                        formats = formatList.ToArray()
-                    });
-                }
-
-                areas[i].projections = projections.ToArray();
-
-                List<FormatType> formats = new List<FormatType>();
-
-                foreach (var data in areasQuery.Where(p => p.inndeling == type && p.inndelingsverdi == code).Select(a => new { a.format }).Distinct())
-                {
-                    {
-                        var formatProjections = areasQuery.Where(p => p.inndeling == type && p.inndelingsverdi == code && p.format == data.format).Select(a => new { a.projeksjon }).Distinct();
-
-                        List<ProjectionType> projectionList = new List<ProjectionType>();
-                        foreach (var projection in formatProjections)
-                            projectionList.Add(new ProjectionType
-                            {
-                                code = projection.projeksjon,
-                                codespace = registerFetcher.GetProjection(projection.projeksjon).codespace,
-                                name = registerFetcher.GetProjection(projection.projeksjon).name,
-                            });
-
-                        formats.Add(new FormatType { name = data.format, projections = projectionList.ToArray() });
-                    }
-
-                    areas[i].formats = formats.ToArray();
-                }
-            }
+            var areas = CreateAreasWithProjectionsAndFormats(areasQuery);
 
             List<AreaType> areaEiendoms = new List<AreaType>();
 
