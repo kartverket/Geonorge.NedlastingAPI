@@ -166,3 +166,35 @@ test_role_insufficient_when_required_roles_missing if {
 test_role_insufficient_when_required_roles_null if {
 	not download.role_sufficient with input as {"requiredRoles": null}
 }
+
+# PDP permits `access` (but not `download`) for org 314246756 and `download` for org 111111111.
+mock_pdp_per_org(req) := {"status_code": 200, "body": {"permit": [req.body.customerOrganizationNumber, req.body.action] in permitted_per_org}} if {
+	req.url == altinn.pdp_url
+}
+
+permitted_per_org := {["314246756", "access"], ["111111111", "download"]}
+
+test_permissions_per_org_and_sub_resource if {
+	result := download.permissions with input as {"token": valid_token} with http.send as mock_pdp_per_org
+	result.valid_token
+	result.pid == valid_claims.pid
+	result.organizations == {
+		"314246756": {"dataset": {"access"}},
+		"111111111": {"dataset": {"download"}},
+	}
+}
+
+test_permissions_omits_denied_organisations if {
+	result := download.permissions with input as {"token": valid_token} with http.send as mock_pdp
+	result.organizations == {"314246756": {"dataset": {"download"}}}
+}
+
+test_permissions_empty_when_denied if {
+	result := download.permissions with input as {"token": valid_token} with http.send as mock_pdp_deny
+	result.organizations == {}
+}
+
+test_permissions_empty_when_token_invalid if {
+	result := download.permissions with input as {"token": with_claims({"aud": "other"})} with http.send as mock_pdp_permit_all
+	result == {"valid_token": false, "pid": null, "organizations": {}}
+}

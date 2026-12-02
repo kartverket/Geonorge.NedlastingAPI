@@ -85,7 +85,7 @@ services:
                             "acr": "high",
                             "authorization_details": [
                               {
-                                "type": "ansattporten:altinn:service",
+                                "type": "ansattporten:altinn:resource",
                                 "resource": "urn:altinn:resource:kv-geonorge",
                                 "authorized_parties": [
                                   { "orgno": { "authority": "iso6523-actorid-upis", "ID": "0192:314246756" } }
@@ -108,7 +108,7 @@ services:
                             "acr": "high",
                             "authorization_details": [
                               {
-                                "type": "ansattporten:altinn:service",
+                                "type": "ansattporten:altinn:resource",
                                 "resource": "urn:altinn:resource:kv-geonorge",
                                 "authorized_parties": [
                                   { "orgno": { "authority": "iso6523-actorid-upis", "ID": "0192:314246756" } }
