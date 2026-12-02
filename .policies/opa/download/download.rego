@@ -4,13 +4,9 @@ import rego.v1
 
 import data.download.altinn
 
-expected_issuer := "https://test.ansattporten.no"
-
-# The Ansattporten client shared by the calling app and this API.
-expected_audience := "f681a685-c295-4bb8-a020-a52982a5344a"
-
 # Applications permitted to call this API (matched against the `client_id` claim).
-allowed_clients := {expected_audience}
+# If ztoperator is validating this, this list is a safeguard; keep it for explicit allow-listing.
+allowed_clients := {"f681a685-c295-4bb8-a020-a52982a5344a", "fd067afa-c8a4-4a50-976b-7a8a05ca3328"}
 
 # Altinn main resource granted at Ansattporten login.
 altinn_main_resource := "urn:altinn:resource:kv-geonorge"
@@ -54,21 +50,13 @@ pid := claims.pid if valid_token
 default valid_token := false
 
 valid_token if {
-	claims.iss == expected_issuer
-	audience_valid
+	# Token signature, issuer, audience and expiry are validated by ztoperator before reaching this API.
+	# This rule only decodes the payload; the checks below are safeguards, not validation substitutes.
 	claims.client_id in allowed_clients
 	not_expired
 }
 
 not_expired if time.now_ns() < claims.exp * 1000000000
-
-# `aud` may be a single string or a list.
-audience_valid if claims.aud == expected_audience
-
-audience_valid if {
-	is_array(claims.aud)
-	expected_audience in claims.aud
-}
 
 # The signature, issuer, audience and expiry of the Ansattporten access token are validated by
 # ztoperator before the request reaches the API, so the payload is only decoded here.

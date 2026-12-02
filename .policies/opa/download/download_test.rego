@@ -6,8 +6,6 @@ import data.download
 import data.download.altinn
 
 valid_claims := {
-	"iss": download.expected_issuer,
-	"aud": download.expected_audience,
 	"client_id": min(download.allowed_clients),
 	"exp": (time.now_ns() / 1000000000) + 300,
 	"pid": "15819099887",
@@ -48,17 +46,8 @@ test_valid_token if {
 	download.valid_token with input as {"token": valid_token}
 }
 
-test_valid_token_aud_as_list if {
-	download.valid_token with input as {"token": with_claims({"aud": ["other", download.expected_audience]})}
-}
-
-test_token_invalid_wrong_issuer if {
-	not download.valid_token with input as {"token": with_claims({"iss": "https://ansattporten.no"})}
-}
-
-test_token_invalid_wrong_audience if {
-	not download.valid_token with input as {"token": with_claims({"aud": "other"})}
-}
+# Note: issuer and audience validation are handled by ztoperator, not OPA.
+# The `valid_token` rule only checks that the client_id is in allowed_clients and the token is not expired.
 
 test_token_invalid_wrong_client if {
 	not download.valid_token with input as {"token": with_claims({"client_id": "other"})}
@@ -102,7 +91,9 @@ test_deny_when_pdp_denies if {
 }
 
 test_deny_when_token_invalid_even_if_pdp_permits if {
-	not download.can_order with input as {"token": with_claims({"aud": "other"})} with http.send as mock_pdp_permit_all
+	not download.can_order
+		with input as {"token": with_claims({"client_id": "other"})}
+		with http.send as mock_pdp_permit_all
 }
 
 test_decision_valid_and_permitted if {
@@ -132,7 +123,7 @@ test_decision_invalid_token if {
 		"role_sufficient": false,
 		"pid": null,
 	}
-		with input as {"token": with_claims({"aud": "other"})} with http.send as mock_pdp_permit_all
+		with input as {"token": with_claims({"client_id": "other"})} with http.send as mock_pdp_permit_all
 }
 
 test_role_sufficient_when_all_have_role_or_null if {
