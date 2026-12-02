@@ -15,7 +15,7 @@ services:
       args:
         BUILD_CONFIGURATION: Debug
     ports:
-      - "8082:8080"
+      - "8083:8080" # direct access, bypasses ztoperator
       - "8081:8081"
     env_file:
       - .env
@@ -50,6 +50,23 @@ services:
     image: redislabs/redisinsight:latest
     ports:
       - "5540:5540"
+    networks:
+      - geonorge-network
+
+  # Local ztoperator: validates Ansattporten tokens before requests reach the API (port 8082)
+  geonorge.download.ztoperator:
+    image: ghcr.io/kartverket/skip-tilgangsstyring-local:latest
+    ports:
+      - "8082:10000"
+    environment:
+      AUTH_POLICY_PATH: /authpolicy.yaml
+      UPSTREAM_URL: http://geonorge.download:8080
+      PROXY_PORT: "10000"
+    volumes:
+      - ./mocks/ztoperator/authpolicy.yaml:/authpolicy.yaml:ro
+    depends_on:
+      - geonorge.download
+    restart: unless-stopped
     networks:
       - geonorge-network
 
