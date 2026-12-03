@@ -470,7 +470,12 @@ namespace Geonorge.Download.Services
         {
             var fileIdGuid = Guid.Parse(fileId);
 
-            return downloadContext.OrderItems.Include(p => p.Order).FirstOrDefault(o => o.Uuid == fileIdGuid);
+            // Load all items of the order: lazy loading is not enabled, and callers check the status of sibling items
+            // (e.g. to send a single notification when the whole order is processed).
+            return downloadContext.OrderItems
+                .Include(p => p.Order)
+                .ThenInclude(o => o.orderItem)
+                .FirstOrDefault(o => o.Uuid == fileIdGuid);
         }
 
         private List<DatasetAccessConstraint> GetAccessRestrictionsForOrder(Order order)
