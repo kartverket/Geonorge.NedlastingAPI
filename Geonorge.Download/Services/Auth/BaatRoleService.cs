@@ -41,13 +41,18 @@ namespace Geonorge.Download.Services.Auth
                 await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
-                // BAAT returns "services": false instead of an empty list when the user has no roles.
                 if (json.RootElement.ValueKind != JsonValueKind.Object
-                    || !json.RootElement.TryGetProperty("services", out var services)
-                    || services.ValueKind != JsonValueKind.Array)
+                    || !json.RootElement.TryGetProperty("services", out var services))
                 {
-                    return [];
+                    throw new BaatUnavailableException("BAAT response is missing services");
                 }
+
+                // BAAT returns "services": false instead of an empty list when the user has no roles.
+                if (services.ValueKind == JsonValueKind.False)
+                    return [];
+
+                if (services.ValueKind != JsonValueKind.Array)
+                    throw new BaatUnavailableException("BAAT services must be an array or false");
 
                 return services.EnumerateArray()
                     .Where(s => s.ValueKind == JsonValueKind.String)
