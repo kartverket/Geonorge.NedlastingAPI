@@ -136,6 +136,40 @@ namespace Geonorge.Download.Services
             return areas;
         }
 
+        public CanOrderResult GeoIdRolesSufficient(HttpRequest request, string metadataUuid)
+        {
+            var dataset = GetDataset(metadataUuid);
+
+            if (dataset == null)
+                return CanOrderResult.NotFound;
+
+            var principal = request.HttpContext.User;
+
+            var roles = principal.Claims
+                .Where(c => c.Type == ClaimTypes.Role)
+                .Select(c => c.Value)
+                .ToList();
+
+            logger.LogInformation("User roles: " + string.Join(", ", roles));
+            logger.LogInformation("Required roles for dataset: " + string.Join(", ", dataset.AccessConstraintRequiredRole?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>()));
+
+
+            if(dataset.AccessConstraintRequiredRole is null or "")
+            {
+                logger.LogInformation("No specific roles required for dataset.");
+                return CanOrderResult.Allowed;
+            }
+
+            var roleSufficient = dataset.AccessConstraintRequiredRole.Split(",").All(role => roles.Contains(role));
+
+            if (roleSufficient)
+            {
+                return CanOrderResult.Allowed;
+            }
+
+            return CanOrderResult.Forbidden;
+        }
+
         public List<AreaType> GetAllAreas(string metadataUuid)
         {
             var areasQuery = GetAreaFiles(dbContext.FileList.Where(p => p.Dataset.MetadataUuid == metadataUuid));
