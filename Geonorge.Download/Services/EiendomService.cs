@@ -15,7 +15,7 @@ namespace Geonorge.Download.Services
             {
                 using (var client = new HttpClient())
                 {
-                    var url = config["MatrikkelEiendomEndpoint"] + "/" + user.Identity!.Name!.ToUpper();
+                    var url = config["MatrikkelEiendomEndpoint"] + "/" + user.Claims.FirstOrDefault(c => c.Type == "preferred_username")?.Value!.ToUpper();
                     client.DefaultRequestHeaders.Clear();
                     client.DefaultRequestHeaders.Add("x-api-key", config["MatrikkelEiendomEndpointToken"]);
 
