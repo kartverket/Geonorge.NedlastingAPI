@@ -263,6 +263,7 @@ builder.Services.AddHttpClient<IExternalRequestService, ExternalRequestService>(
 });
 
 builder.Services.AddHttpClient<IOpaClient, OpaClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddHttpClient<IBaatRoleService, BaatRoleService>(client => client.Timeout = TimeSpan.FromSeconds(10));
 
 // --- Controllers and API versioning ---
 builder.Services.AddControllers(options =>

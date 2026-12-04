@@ -17,10 +17,19 @@ namespace Geonorge.Download.Services.Auth
         public bool Allowed => ValidToken && CanOrder && RoleSufficient && Pid != null;
     }
 
+    /// <param name="Organizations">Allowed actions per organisation number and sub resource.</param>
+    public record OpaPermissions(
+        [property: JsonPropertyName("valid_token")] bool ValidToken,
+        [property: JsonPropertyName("pid")] string? Pid,
+        [property: JsonPropertyName("organizations")] Dictionary<string, Dictionary<string, List<string>>> Organizations);
+
     public interface IOpaClient
     {
         /// <summary>Evaluates data.download.decision for the token and the roles required by the order.</summary>
         Task<OpaDecision> GetDecisionAsync(string token, IReadOnlyDictionary<string, List<string>>? requiredRoles, CancellationToken cancellationToken = default);
+
+        /// <summary>Evaluates data.download.permissions: what the token's user may do per organisation and sub resource.</summary>
+        Task<OpaPermissions> GetPermissionsAsync(string token, CancellationToken cancellationToken = default);
 
         /// <summary>Evaluates data.download.valid_token.</summary>
         Task<bool> IsValidTokenAsync(string token, CancellationToken cancellationToken = default);
@@ -38,6 +47,10 @@ namespace Geonorge.Download.Services.Auth
         public async Task<OpaDecision> GetDecisionAsync(string token, IReadOnlyDictionary<string, List<string>>? requiredRoles, CancellationToken cancellationToken = default) =>
             await QueryAsync<OpaDecision>("decision", new { token, requiredRoles = requiredRoles?.ToDictionary(kv => kv.Key, kv => new { role = kv.Value }) }, cancellationToken)
             ?? throw new OpaUnavailableException("OPA returned no decision");
+
+        public async Task<OpaPermissions> GetPermissionsAsync(string token, CancellationToken cancellationToken = default) =>
+            await QueryAsync<OpaPermissions>("permissions", new { token }, cancellationToken)
+            ?? throw new OpaUnavailableException("OPA returned no permissions");
 
         public async Task<bool> IsValidTokenAsync(string token, CancellationToken cancellationToken = default) =>
             await QueryAsync<bool?>("valid_token", new { token }, cancellationToken) == true;

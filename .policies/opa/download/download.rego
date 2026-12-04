@@ -18,6 +18,43 @@ pdp_resource := {
 	"resourceAttributes": [{"type": "urn:kv:geonorge", "id": "dataset"}],
 }
 
+# Sub resources and actions probed by `permissions`. The Altinn PDP only answers permit/deny for a
+# given request and cannot list what a user may do, so the candidates have to be listed here.
+probe_sub_resources := {"dataset": {"type": "urn:kv:geonorge", "id": "dataset"}}
+
+probe_actions := {"download", "access"}
+
+# METADATA
+# description: Actions the user may perform per represented organisation and sub resource, checked against the Altinn PDP.
+# entrypoint: true
+permissions := {
+	"valid_token": valid_token,
+	"pid": pid,
+	"organizations": organizations,
+}
+
+default organizations := {}
+
+organizations := {org: sub_resources |
+	some org in altinn.org_numbers(claims, altinn_main_resource)
+	sub_resources := {name: actions |
+		some name, attribute in probe_sub_resources
+		actions := {action |
+			some action in probe_actions
+			request := {
+				"pid": claims.pid,
+				"resourceId": pdp_resource.resourceId,
+				"customerOrganizationNumber": org,
+				"action": action,
+				"resourceAttributes": [attribute],
+			}
+			altinn.pdp_permit(request, claims.acr)
+		}
+		count(actions) > 0
+	}
+	count(sub_resources) > 0
+} if valid_token
+
 # METADATA
 # description: Lets the backend tell an invalid token (401) from a denied order (403) in one query.
 # entrypoint: true

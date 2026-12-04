@@ -6,7 +6,7 @@ using System.Security.Claims;
 
 namespace Geonorge.Download.Services
 {
-    public class CapabilitiesService(ILogger<CapabilitiesService> logger, IConfiguration config, DownloadContext dbContext, IRegisterFetcher registerFetcher, IEiendomService eiendomService) : ICapabilitiesService
+    public class CapabilitiesService(ILogger<CapabilitiesService> logger, IConfiguration config, DownloadContext dbContext, IRegisterFetcher registerFetcher, IEiendomService eiendomService, IOpaClient opaClient) : ICapabilitiesService
     {
 
         public CapabilitiesType GetCapabilities(HttpRequest request, string metadataUuid) 
@@ -141,6 +141,26 @@ namespace Geonorge.Download.Services
             var areasQuery = GetAreaFiles(dbContext.FileList.Where(p => p.Dataset.MetadataUuid == metadataUuid));
 
             return CreateAreasWithProjectionsAndFormats(areasQuery);
+        }
+
+        public async Task<CanOrderResult> CanOrderAsync(string metadataUuid, string? token, CancellationToken cancellationToken = default)
+        {
+            var dataset = GetDataset(metadataUuid);
+
+            if (dataset == null)
+                return CanOrderResult.NotFound;
+
+            if (string.IsNullOrWhiteSpace(token))
+                return CanOrderResult.Unauthorized;
+
+            var requiredRoles = string.IsNullOrWhiteSpace(dataset.AccessConstraintRequiredRole)
+                ? []
+                : dataset.AccessConstraintRequiredRole.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+
+            var decision = await opaClient.GetDecisionAsync(token,
+                new Dictionary<string, List<string>> { { metadataUuid, requiredRoles } }, cancellationToken);
+
+            return decision.Allowed ? CanOrderResult.Allowed : CanOrderResult.Forbidden;
         }
 
         private sealed record AreaFile(string? Division, string? DivisionKey, string? Projection, string? Format);
