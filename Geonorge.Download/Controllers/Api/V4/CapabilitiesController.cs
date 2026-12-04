@@ -149,10 +149,8 @@ namespace Geonorge.Download.Controllers.Api.V4
             string? authHeader = Request.Headers["Authorization"];
             string? token = authHeader != null && authHeader.StartsWith("Bearer ") ? authHeader.Substring("Bearer ".Length) : null;
 
-
             if (!IsValidUuid(metadataUuid))
                 return BadRequest("metadataUuid is not a valid uuid.");
-
 
             try
             {

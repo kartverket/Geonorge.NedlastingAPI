@@ -11,6 +11,9 @@ namespace Geonorge.Download.Services.Interfaces
         List<ProjectionType> GetProjections(string metadataUuid);
         List<AreaType> GetAreas(string metadataUuid, ClaimsPrincipal principal);
 
+    
+        CanOrderResult GeoIdRolesSufficient(HttpRequest request, string metadataUuid);
+
         List<AreaType> GetAllAreas(string metadataUuid);
         List<FormatType> GetFormats(string metadataUuid);
 
