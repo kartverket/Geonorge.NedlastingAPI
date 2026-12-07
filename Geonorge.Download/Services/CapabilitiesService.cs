@@ -6,10 +6,10 @@ using System.Security.Claims;
 
 namespace Geonorge.Download.Services
 {
-    public class CapabilitiesService(ILogger<CapabilitiesService> logger, IConfiguration config, DownloadContext dbContext, IRegisterFetcher registerFetcher, IEiendomService eiendomService) : ICapabilitiesService
+    public class CapabilitiesService(ILogger<CapabilitiesService> logger, IConfiguration config, DownloadContext dbContext, IRegisterFetcher registerFetcher, IEiendomService eiendomService, IOpaClient opaClient) : ICapabilitiesService
     {
 
-        public CapabilitiesType GetCapabilities(HttpRequest request, string metadataUuid) 
+        public CapabilitiesType GetCapabilities(HttpRequest request, string metadataUuid)
         {
             var dataset = GetDataset(metadataUuid);
 
@@ -35,7 +35,7 @@ namespace Geonorge.Download.Services
         {
             string configValue = config["BundlingEnabled"];
             if (!bool.TryParse(configValue, out bool result))
-                logger.LogWarning("Invalid configuration variable [BundlingEnabled]. Unable to parse boolean from value ["+ configValue +"]");
+                logger.LogWarning("Invalid configuration variable [BundlingEnabled]. Unable to parse boolean from value [" + configValue + "]");
             return result;
         }
 
@@ -54,7 +54,8 @@ namespace Geonorge.Download.Services
 
             var projections = files
                 .GroupBy(f => f.Projection)
-                .Select(g => {
+                .Select(g =>
+                {
                     var projInfo = registerFetcher.GetProjection(g.Key);
                     return new ProjectionType
                     {
@@ -88,11 +89,11 @@ namespace Geonorge.Download.Services
             var areasQuery = GetAreaFiles(dbContext.FileList.Where(p => p.Dataset.MetadataUuid == metadataUuid));
 
             var dataset = (from d in dbContext.FileList
-                                where d.Dataset.MetadataUuid == metadataUuid
-                                select d.Dataset).FirstOrDefault();
+                           where d.Dataset.MetadataUuid == metadataUuid
+                           select d.Dataset).FirstOrDefault();
 
-            if(dataset != null && !string.IsNullOrEmpty(dataset.AccessConstraintRequiredRole)
-                &&(dataset.AccessConstraintRequiredRole.Contains(AuthConfig.DatasetOnlyOwnMunicipalityRole)
+            if (dataset != null && !string.IsNullOrEmpty(dataset.AccessConstraintRequiredRole)
+                && (dataset.AccessConstraintRequiredRole.Contains(AuthConfig.DatasetOnlyOwnMunicipalityRole)
                 || dataset.AccessConstraintRequiredRole.Contains(AuthConfig.DatasetAgriculturalPartyRole)))
             {
 
@@ -110,8 +111,8 @@ namespace Geonorge.Download.Services
 
                     return GetAreasEiendoms(eiendoms, metadataUuid);
 
-                    
-                   
+
+
                 }
                 else if (dataset.AccessConstraintRequiredRole.Contains(AuthConfig.DatasetOnlyOwnMunicipalityRole) &&
                     principal.IsInRole(AuthConfig.DatasetOnlyOwnMunicipalityRole))
@@ -119,21 +120,66 @@ namespace Geonorge.Download.Services
                     limitMunicipalityCode = principal.MunicipalityCode();
                     if (!string.IsNullOrEmpty(limitMunicipalityCode))
                     {
-                            areasQuery = GetAreaFiles(dbContext.FileList.Where(p => p.Dataset.MetadataUuid == metadataUuid
-                                && p.Division == "kommune" && p.DivisionKey == limitMunicipalityCode));
+                        areasQuery = GetAreaFiles(dbContext.FileList.Where(p => p.Dataset.MetadataUuid == metadataUuid
+                            && p.Division == "kommune" && p.DivisionKey == limitMunicipalityCode));
                     }
                 }
             }
 
             var areas = CreateAreasWithProjectionsAndFormats(areasQuery);
 
-            if(areas.Count == 0 && metadataUuid == "b49478fd-038e-4c2c-ae28-dda1958a8048") 
+            if (areas.Count == 0 && metadataUuid == "b49478fd-038e-4c2c-ae28-dda1958a8048")
             {
                 //Todo handle only clipping
-                areas = new List<AreaType> { new AreaType { code = "", name= "" } };
+                areas = new List<AreaType> { new AreaType { code = "", name = "" } };
             }
 
             return areas;
+        }
+
+        public List<string> GetGeoIdRoles(HttpRequest request)
+        {
+            var principal = request.HttpContext.User;
+
+            if (principal?.Identity?.IsAuthenticated == false || principal == null)
+                return new List<string>();
+
+            return principal.Claims
+                .Where(c => c.Type == ClaimTypes.Role)
+                .Select(c => c.Value)
+                .ToList();
+        }
+
+        public CanOrderResult GeoIdRolesSufficient(HttpRequest request, string metadataUuid)
+        {
+            var dataset = GetDataset(metadataUuid);
+
+            if (dataset == null)
+                return CanOrderResult.NotFound;
+
+            var datasetRequiredRolesList = dataset.AccessConstraintRequiredRole?.Split(",", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList() ?? new List<string>();
+
+            if (datasetRequiredRolesList.Count == 0)
+            {
+                logger.LogInformation("No specific roles required for dataset.");
+                return CanOrderResult.Allowed;
+            }
+
+            var principal = request.HttpContext.User;
+
+            if (principal?.Identity?.IsAuthenticated == false || principal == null)
+                return CanOrderResult.Unauthorized;
+
+            var userRolesFromClaims = GetGeoIdRoles(request);
+
+            var roleSufficient = datasetRequiredRolesList.Any(userRolesFromClaims.Contains);
+
+            if (roleSufficient)
+            {
+                return CanOrderResult.Allowed;
+            }
+
+            return CanOrderResult.Forbidden;
         }
 
         public List<AreaType> GetAllAreas(string metadataUuid)
@@ -141,6 +187,26 @@ namespace Geonorge.Download.Services
             var areasQuery = GetAreaFiles(dbContext.FileList.Where(p => p.Dataset.MetadataUuid == metadataUuid));
 
             return CreateAreasWithProjectionsAndFormats(areasQuery);
+        }
+
+        public async Task<CanOrderResult> CanOrderAsync(string metadataUuid, string? token, CancellationToken cancellationToken = default)
+        {
+            var dataset = GetDataset(metadataUuid);
+
+            if (dataset == null)
+                return CanOrderResult.NotFound;
+
+            if (string.IsNullOrWhiteSpace(token))
+                return CanOrderResult.Unauthorized;
+
+            var requiredRoles = string.IsNullOrWhiteSpace(dataset.AccessConstraintRequiredRole)
+                ? []
+                : dataset.AccessConstraintRequiredRole.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+
+            var decision = await opaClient.GetDecisionAsync(token,
+                new Dictionary<string, List<string>> { { metadataUuid, requiredRoles } }, cancellationToken);
+
+            return decision.Allowed ? CanOrderResult.Allowed : CanOrderResult.Forbidden;
         }
 
         private sealed record AreaFile(string? Division, string? DivisionKey, string? Projection, string? Format);
@@ -208,7 +274,7 @@ namespace Geonorge.Download.Services
                          select new { projeksjon = p.Projection, format = p.Format }).Distinct().ToList();
 
             var formatsQuery = (from p in query
-                              select p.format).Distinct();
+                                select p.format).Distinct();
 
             List<FormatType> formats = new List<FormatType>();
 
@@ -233,7 +299,7 @@ namespace Geonorge.Download.Services
                 formats.Add(f1);
             }
 
-            if(formats.Count == 0 && metadataUuid == "b49478fd-038e-4c2c-ae28-dda1958a8048") 
+            if (formats.Count == 0 && metadataUuid == "b49478fd-038e-4c2c-ae28-dda1958a8048")
             {
                 //Todo get default formats
                 formats = GetFormats("595e47d9-d201-479c-a77d-cbc1f573a76b");
@@ -257,8 +323,8 @@ namespace Geonorge.Download.Services
 
                 var area = areas.Where(a => a.code == eiendom.kommunenr).FirstOrDefault();
 
-                if(area != null)
-                { 
+                if (area != null)
+                {
                     AreaType a1 = new AreaType();
                     a1.type = "Eiendommer";
                     a1.code = $"{eiendom.kommunenr}/{eiendom.gaardsnr}/{eiendom.bruksnr}/{eiendom.festenr}";
@@ -269,7 +335,7 @@ namespace Geonorge.Download.Services
                 }
                 else
                 {
-                    logger.LogWarning("Municipality: " + eiendom.kommunenr +  " not found in dataset area for nibio eiendoms");
+                    logger.LogWarning("Municipality: " + eiendom.kommunenr + " not found in dataset area for nibio eiendoms");
                 }
             }
 

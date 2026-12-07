@@ -42,10 +42,10 @@ namespace Geonorge.Download.Controllers.Api.V3
     [AllowAnonymous]
     [Authorize(AuthenticationSchemes = $"{BasicMachineAuthHandler.SchemeName},{JwtBearerDefaults.AuthenticationScheme}")]
     public class CapabilitiesController(
-        ILogger<CapabilitiesController> logger, 
-        IConfiguration config, 
-        ICapabilitiesService capabilitiesService, 
-        IDownloadService downloadService, 
+        ILogger<CapabilitiesController> logger,
+        IConfiguration config,
+        ICapabilitiesService capabilitiesService,
+        IDownloadService downloadService,
         IWebHostEnvironment webHostEnvironment,
         StorageClient storageClient,
         GcsSettings gcsSettings) : ControllerBase
@@ -76,6 +76,41 @@ namespace Geonorge.Download.Controllers.Api.V3
             catch (Exception ex)
             {
                 logger.LogError("Error getting capabilities for uuid: " + metadataUuid, ex);
+                return StatusCode(StatusCodes.Status500InternalServerError);
+            }
+        }
+
+        /// <summary>
+        /// Checks if a user can download the dataset identified by the metadata UUID
+        /// </summary>
+        /// <param name="metadataUuid">The metadata identifier</param>
+        [OutputCache(PolicyName = "MetaTag")]
+        [HttpGet("capabilities/{metadataUuid}/can-order")]
+        [Produces("application/json", "application/xml")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public IActionResult CanOrder([FromRoute] string metadataUuid)
+        {
+            try
+            {
+                var canDownload = capabilitiesService.GeoIdRolesSufficient(Request, metadataUuid);
+
+                return canDownload switch
+                {
+                    CanOrderResult.NotFound => NotFound(),
+                    CanOrderResult.Unauthorized => Unauthorized(),
+                    CanOrderResult.Forbidden => Forbid(),
+                    CanOrderResult.Allowed => NoContent(),
+                    _ => StatusCode(StatusCodes.Status500InternalServerError)
+                };
+
+                // Remove the old if-else logging and return statements as they are now handled by the switch expression above.
+            }
+            catch (Exception ex)
+            {
+                logger.LogError("Error getting can-order for uuid: " + metadataUuid, ex);
                 return StatusCode(StatusCodes.Status500InternalServerError);
             }
         }
@@ -206,7 +241,7 @@ namespace Geonorge.Download.Controllers.Api.V3
                 }
                 file = httpRequest.Form.Files[0];
             }
-            
+
             if (file == null || file.Length == 0)
             {
                 return BadRequest("No file uploaded.");

@@ -8,7 +8,7 @@
         "bodyPatterns": [
           { "matchesJsonPath": "$[?(@.pid == '15819099887')]" },
           { "matchesJsonPath": "$[?(@.resourceId == 'kv-geonorge')]" },
-          { "matchesJsonPath": "$[?(@.action == 'download')]" },
+          { "matchesJsonPath": "$[?(@.action in ['download', 'access'])]" },
           { "matchesJsonPath": "$[?(@.customerOrganizationNumber == '314246756')]" },
           { "matchesJsonPath": { "expression": "$.resourceAttributes[0].type", "equalTo": "urn:kv:geonorge" } },
           { "matchesJsonPath": { "expression": "$.resourceAttributes[0].id", "equalTo": "dataset" } }

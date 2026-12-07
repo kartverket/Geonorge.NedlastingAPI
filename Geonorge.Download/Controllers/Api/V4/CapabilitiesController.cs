@@ -1,4 +1,5 @@
 ﻿using Asp.Versioning;
+using Geonorge.Download.Services.Auth;
 using Geonorge.Download.Services.Interfaces;
 using Geonorge.NedlastingApi.V3;
 using Google.Cloud.Storage.V1;
@@ -25,10 +26,10 @@ namespace Geonorge.Download.Controllers.Api.V4
     [EnableCors("AllowAll")]
     [AllowAnonymous]
     public class CapabilitiesController(
-        ILogger<CapabilitiesController> logger, 
-        IConfiguration config, 
-        ICapabilitiesService capabilitiesService, 
-        IDownloadService downloadService, 
+        ILogger<CapabilitiesController> logger,
+        IConfiguration config,
+        ICapabilitiesService capabilitiesService,
+        IDownloadService downloadService,
         IWebHostEnvironment webHostEnvironment,
         StorageClient storageClient,
         GcsSettings gcsSettings) : ControllerBase
@@ -128,6 +129,55 @@ namespace Geonorge.Download.Controllers.Api.V4
                 logger.LogError("Error getting formats for uuid: " + metadataUuid, ex);
                 return StatusCode(StatusCodes.Status500InternalServerError);
             }
+        }
+
+        /// <summary>
+        /// Checks whether the user (Bearer token) may order the dataset, as decided by OPA
+        /// </summary>
+        /// <param name="metadataUuid">The metadata identifier</param>
+        [HttpGet("{metadataUuid}/can-order")]
+        [Produces("application/json", "application/xml")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+        public async Task<IActionResult> CanOrder([FromRoute] string metadataUuid, CancellationToken cancellationToken)
+        {
+            string? authHeader = Request.Headers["Authorization"];
+            string? token = authHeader != null && authHeader.StartsWith("Bearer ") ? authHeader.Substring("Bearer ".Length) : null;
+
+            if (!IsValidUuid(metadataUuid))
+                return BadRequest("metadataUuid is not a valid uuid.");
+
+            try
+            {
+                return await capabilitiesService.CanOrderAsync(metadataUuid, token, cancellationToken) switch
+                {
+                    CanOrderResult.Allowed => NoContent(),
+                    CanOrderResult.NotFound => NotFound(),
+                    CanOrderResult.Unauthorized => Unauthorized(),
+                    _ => Forbid()
+                };
+            }
+            catch (OpaUnavailableException ex)
+            {
+                logger.LogError(ex, "OPA unavailable when checking if can order for uuid: {MetadataUuid}", metadataUuid);
+                return StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Error checking if can order for uuid: {MetadataUuid}", metadataUuid);
+                return StatusCode(StatusCodes.Status500InternalServerError);
+            }
+        }
+
+        internal static bool IsValidUuid(string input)
+        {
+            Guid result;
+            return Guid.TryParse(input, out result);
         }
     }
 }

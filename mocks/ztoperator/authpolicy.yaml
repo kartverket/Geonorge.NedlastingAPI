@@ -1,0 +1,27 @@
+# Local equivalent of the dev AuthPolicy, run by ghcr.io/kartverket/skip-tilgangsstyring-local.
+# Validates real tokens from test.ansattporten.no (same as dev).
+apiVersion: ztoperator.kartverket.no/v1alpha1
+kind: AuthPolicy
+metadata:
+  name: authpolicy-geonorge-nedlasting-api
+spec:
+  enabled: true
+  selector:
+    matchLabels:
+      app: geonorge-nedlasting-api
+  wellKnownURI: https://test.ansattporten.no/.well-known/openid-configuration
+  allowedAudiences:
+    - value: f681a685-c295-4bb8-a020-a52982a5344a
+  acceptedResources:
+    - https://nedlasting.test.geonorge.no
+    - http://localhost:8082
+  ignoreAuthRules:
+    - paths:
+        - /{**}
+  authRules:
+    - paths:
+        - /api/v4/orders/restricted{**}
+        - /api/v4/user/permissions
+  outputClaimToHeaders:
+    - claim: pid
+      header: zt-pid
