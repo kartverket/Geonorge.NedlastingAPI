@@ -195,6 +195,6 @@ test_permissions_empty_when_denied if {
 }
 
 test_permissions_empty_when_token_invalid if {
-	result := download.permissions with input as {"token": with_claims({"aud": "other"})} with http.send as mock_pdp_permit_all
+	result := download.permissions with input as {"token": with_claims({"client_id": "other"})} with http.send as mock_pdp_permit_all
 	result == {"valid_token": false, "pid": null, "organizations": {}}
 }
