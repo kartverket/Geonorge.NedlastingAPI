@@ -85,33 +85,32 @@ namespace Geonorge.Download.Controllers.Api.V3
         /// </summary>
         /// <param name="metadataUuid">The metadata identifier</param>
         [OutputCache(PolicyName = "MetaTag")]
-        [HttpGet("capabilities/{metadataUuid}/can-download")]
+        [HttpGet("capabilities/{metadataUuid}/can-order")]
         [Produces("application/json", "application/xml")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public IActionResult CanDownload([FromRoute] string metadataUuid)
+        public IActionResult CanOrder([FromRoute] string metadataUuid)
         {
             try
             {
                 var canDownload = capabilitiesService.GeoIdRolesSufficient(Request, metadataUuid);
-                if (canDownload == CanOrderResult.NotFound)
+
+                return canDownload switch
                 {
-                    logger.LogInformation("CanDownload not found for uuid: " + metadataUuid);
-                    return NotFound();
-                }
-                if (canDownload == CanOrderResult.Forbidden)
-                {
-                    logger.LogInformation("CanDownload forbidden for uuid: " + metadataUuid);
-                    return Forbid();
-                }
-                logger.LogInformation("CanDownload found for uuid: " + metadataUuid);
-                return NoContent();
+                    CanOrderResult.NotFound => NotFound(),
+                    CanOrderResult.Unauthorized => Unauthorized(),
+                    CanOrderResult.Forbidden => Forbid(),
+                    CanOrderResult.Allowed => NoContent(),
+                    _ => StatusCode(StatusCodes.Status500InternalServerError)
+                };
+
+                // Remove the old if-else logging and return statements as they are now handled by the switch expression above.
             }
             catch (Exception ex)
             {
-                logger.LogError("Error getting can-download for uuid: " + metadataUuid, ex);
+                logger.LogError("Error getting can-order for uuid: " + metadataUuid, ex);
                 return StatusCode(StatusCodes.Status500InternalServerError);
             }
         }

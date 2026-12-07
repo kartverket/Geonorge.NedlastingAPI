@@ -1,5 +1,5 @@
 using Asp.Versioning;
-using Geonorge.Download.Services.Auth;
+using Geonorge.Download.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,7 +16,7 @@ namespace Geonorge.Download.Controllers.Api.V3
     [Route("api")]
     [Route("api/v{version:apiVersion}")]
     [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
-    public class UserController(ILogger<UserController> logger, IBaatRoleService baatRoleService) : ControllerBase
+    public class UserController(ILogger<UserController> logger, ICapabilitiesService capabilitiesService) : ControllerBase
     {
         /// <summary>
         /// Gets the Geonorge roles registered in BAAT for the user identified by the GeoID token.
@@ -29,19 +29,18 @@ namespace Geonorge.Download.Controllers.Api.V3
         [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
-        public async Task<IActionResult> GetRoles(CancellationToken cancellationToken)
+        public IActionResult GetRoles()
         {
-            var username = User.FindFirst("preferred_username")?.Value;
-            if (string.IsNullOrWhiteSpace(username))
+            if (User?.Identity?.IsAuthenticated == false || User == null)
                 return Unauthorized();
-
             try
             {
-                return Ok(await baatRoleService.GetRolesAsync(username, cancellationToken));
+                var roles = capabilitiesService.GetGeoIdRoles(Request);
+                return Ok(roles);   
             }
-            catch (BaatUnavailableException ex)
+            catch (Exception ex)
             {
-                logger.LogError(ex, "Could not get roles from BAAT");
+                logger.LogError(ex, "Could not get roles");
                 return StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
         }

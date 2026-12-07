@@ -14,6 +14,8 @@ namespace Geonorge.Download.Services.Interfaces
     
         CanOrderResult GeoIdRolesSufficient(HttpRequest request, string metadataUuid);
 
+        List<string> GetGeoIdRoles(HttpRequest request);
+
         List<AreaType> GetAllAreas(string metadataUuid);
         List<FormatType> GetFormats(string metadataUuid);
 
