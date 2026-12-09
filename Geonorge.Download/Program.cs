@@ -148,6 +148,14 @@ builder.Services
             {
                 await ClaimsHelper.AddClaims(ctx.Principal, ctx.HttpContext);
             },
+            OnTicketReceived = ctx =>
+            {
+                // Keep only id_token (needed for id_token_hint on logout).
+                // access_token/refresh_token are never used and bloat the auth cookie past proxy header limits.
+                var tokens = ctx.Properties!.GetTokens().Where(t => t.Name == "id_token").ToList();
+                ctx.Properties.StoreTokens(tokens);
+                return Task.CompletedTask;
+            },
             OnMessageReceived = ctx =>
             {
                 OidcNonceCookieCleanup.RemoveStaleCookies(ctx);
