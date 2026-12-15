@@ -56,8 +56,8 @@ public class YaatPolicyService : IYaatPolicyService
                     {
                         new PolicyDataList
                         {
-                            Name = "vaarligRelevantTigerOrg",
-                            id = Guid.Parse("ba7a0cee-a722-41d0-91d8-3f60e72cddf2"),
+                            Name = "Norge Digitalt Medlemmer",
+                            id = Guid.Parse("ba7a0cee-a722-41d0-91d8-3f60e72cddf2"), //Annen bare surre id
                             Entries = new List<string>()
                             {
                                 VAARLIG_RELEVANT_TIGER_ORG_ID
