@@ -256,10 +256,12 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IMachineAccountService, MachineAccountService>();
 builder.Services.AddScoped<IHMACService, HMACService>();
+builder.Services.AddScoped<IYaatPolicyService, YaatPolicyService>();
 
 // --- Internal Services ---
 builder.Services.AddScoped<IUpdateMetadataService, UpdateMetadataService>();
 builder.Services.AddScoped<IUpdateFileStatusService, UpdateFileStatusService>();
+
 
 // Optional service using HttpClient
 //builder.Services.AddHttpClient<IEmailService, EmailService>();

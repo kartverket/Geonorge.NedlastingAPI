@@ -6,7 +6,7 @@ using System.Security.Claims;
 
 namespace Geonorge.Download.Services
 {
-    public class CapabilitiesService(ILogger<CapabilitiesService> logger, IConfiguration config, DownloadContext dbContext, IRegisterFetcher registerFetcher, IEiendomService eiendomService, IOpaClient opaClient) : ICapabilitiesService
+    public class CapabilitiesService(ILogger<CapabilitiesService> logger, IConfiguration config, DownloadContext dbContext, IRegisterFetcher registerFetcher, IEiendomService eiendomService, IOpaClient opaClient, IYaatPolicyService yaatPolicyService) : ICapabilitiesService
     {
 
         public CapabilitiesType GetCapabilities(HttpRequest request, string metadataUuid)
@@ -193,6 +193,9 @@ namespace Geonorge.Download.Services
         {
             var dataset = GetDataset(metadataUuid);
 
+            var metadataPolicy = yaatPolicyService.GetMetadataPolicy(metadataUuid);
+            logger.LogInformation("Retrieved metadata policy for metadata UUID: {MetadataUuid}", metadataUuid);
+            logger.LogInformation("Metadata policy details: {@MetadataPolicy}", metadataPolicy);
             if (dataset == null)
                 return CanOrderResult.NotFound;
 
