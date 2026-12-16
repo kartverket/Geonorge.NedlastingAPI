@@ -60,10 +60,14 @@ services:
       - "8082:10000"
     environment:
       AUTH_POLICY_PATH: /authpolicy.yaml
+      SECURITY_CONFIG_PATH: /securityconfig.yaml
       UPSTREAM_URL: http://geonorge.download:8080
       PROXY_PORT: "10000"
+      OPA_BUNDLES: "ghcr.io/kartverket/geonorge-access-control/opa-policies:latest"
+      OPA_HTTP_PORT: 3010
     volumes:
       - ./mocks/ztoperator/authpolicy.yaml:/authpolicy.yaml:ro
+      - ./mocks/securityConfig/securityconfig.yaml:/securityconfig.yaml:ro   
     depends_on:
       - geonorge.download
     restart: unless-stopped
@@ -152,16 +156,16 @@ services:
         aliases:
           - altinn-pdp.tilgangsstyring-altinn
 
-  opa:
-    image: openpolicyagent/opa:latest
-    command: ["run", "--server", "--addr", ":3010", "--ignore", "*_test.rego", "--bundle", "/policies"]
-    volumes:
-      - ./.policies/opa:/policies:ro
-    ports:
-      - "3010:3010"
-      # - "3000:3000" # texas (TokenX, disabled until token exchange is reintroduced)
-    networks:
-      - geonorge-network
+  # opa:
+  #   image: openpolicyagent/opa:latest
+  #   command: ["run", "--server", "--addr", ":3010", "--ignore", "*_test.rego", "--bundle", "/policies"]
+  #   volumes:
+  #     - ./.policies/opa:/policies:ro
+  #   ports:
+  #     - "3010:3010"
+  #     # - "3000:3000" # texas (TokenX, disabled until token exchange is reintroduced)
+  #   networks:
+  #     - geonorge-network
 
   # TokenX sidecar, disabled until token exchange is reintroduced.
   # texas:

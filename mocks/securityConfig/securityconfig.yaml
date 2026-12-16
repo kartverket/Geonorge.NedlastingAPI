@@ -1,0 +1,9 @@
+apiVersion: accesserator.kartverket.no/v1alpha
+kind: SecurityConfig
+spec:
+  applicationRef: geonorge-download
+  opa:
+    enabled: true
+    bundleUrls:
+      - name: group_access
+        url: ghcr.io/kartverket/geonorge-access-control/opa-policies:latest
