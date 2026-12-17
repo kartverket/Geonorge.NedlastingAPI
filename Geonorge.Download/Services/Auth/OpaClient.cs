@@ -17,6 +17,17 @@ namespace Geonorge.Download.Services.Auth
         public bool Allowed => ValidToken && CanOrder && RoleSufficient && Pid != null;
     }
 
+
+    public record OpaCheckResult(
+        [property: JsonPropertyName("valid_token")] bool ValidToken,
+        [property: JsonPropertyName("can_order")] bool CanOrder
+    );
+
+    public record OpaAllowResult(
+        [property: JsonPropertyName("result")] bool Result
+    );
+
+
     /// <param name="Organizations">Allowed actions per organisation number and sub resource.</param>
     public record OpaPermissions(
         [property: JsonPropertyName("valid_token")] bool ValidToken,
@@ -31,8 +42,14 @@ namespace Geonorge.Download.Services.Auth
         /// <summary>Evaluates data.download.permissions: what the token's user may do per organisation and sub resource.</summary>
         Task<OpaPermissions> GetPermissionsAsync(string token, CancellationToken cancellationToken = default);
 
-        /// <summary>Evaluates data.download.valid_token.</summary>
-        Task<bool> IsValidTokenAsync(string token, CancellationToken cancellationToken = default);
+
+        /// <summary>Evaluates data.download.check for the token, endpoint, and input dataset keys.
+        /// The data represent the policies as defined in yaat.
+        /// </summary>
+        /// <param name="token">The token to evaluate.</param>
+        /// <param name="endpoint">The endpoint being accessed. Should match a rego file rule.</param>
+        /// <param name="inputDatasetKeys">The dataset keys to check against the policies.</param>
+        Task<OpaAllowResult> CheckPolicyAsync(string token, string endpoint, List<string> inputDatasetKeys, CancellationToken cancellationToken = default);
     }
 
     /// <summary>Thrown when OPA cannot be reached or does not answer successfully.</summary>
@@ -52,9 +69,34 @@ namespace Geonorge.Download.Services.Auth
             await QueryAsync<OpaPermissions>("permissions", new { token }, cancellationToken)
             ?? throw new OpaUnavailableException("OPA returned no permissions");
 
-        public async Task<bool> IsValidTokenAsync(string token, CancellationToken cancellationToken = default) =>
-            await QueryAsync<bool?>("valid_token", new { token }, cancellationToken) == true;
 
+        /// <summary>Checks if the token is valid for the given policy and input dataset keys.</summary>
+        public async Task<OpaAllowResult> CheckPolicyAsync(string authorization, string endpoint, List<string> inputDatasetKeys, CancellationToken cancellationToken = default)
+        {
+            var body = new
+            {
+                input = new
+                {
+                    authorization = authorization.StartsWith("Bearer ") ? authorization : "Bearer " + authorization,
+                    list_id = inputDatasetKeys[0]
+                }
+            };
+
+            logger.LogInformation("body to be sent to OPA: {@Body}", body);
+            using var response = await httpClient.PostAsync(
+                    $"{_baseUrl}/v1/data/{endpoint}", JsonContent.Create(body), cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogError("OPA endpoint {Endpoint} returned {StatusCode}", endpoint, response.StatusCode);
+                throw new OpaUnavailableException($"OPA endpoint {endpoint} returned {(int)response.StatusCode}");
+            }
+            logger.LogInformation("OPA response received: {@Response}", response);
+            var result = await response.Content.ReadFromJsonAsync<OpaAllowResult>(cancellationToken);
+            logger.LogInformation("OPA check result parsed: {@Result}", result);
+
+            return new OpaAllowResult(result?.Result ?? false);
+        }
         private async Task<T?> QueryAsync<T>(string rule, object input, CancellationToken cancellationToken)
         {
             try
