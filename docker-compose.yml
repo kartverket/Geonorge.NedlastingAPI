@@ -21,6 +21,8 @@ services:
       - .env
     environment:
       OPA_URL: "http://opa:3010"
+      # Local only: read pid from the (unverified) bearer token when zt-pid is missing, e.g. via port 8083
+      auth__AllowUnverifiedTokenPid: "true"
     volumes:
       - ./application_default_credentials.json:/app/gcloud/application_default_credentials.json:ro
     networks:
