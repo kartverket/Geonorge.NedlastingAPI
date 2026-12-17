@@ -1,0 +1,15 @@
+# Local OPA pulling the policy bundle published by .github/workflows/opa-build-deploy.yml
+services:
+  ghcr:
+    url: https://ghcr.io
+    type: oci
+    # The package is private; GHCR_TOKEN is a GitHub PAT with read:packages, set in .env
+    credentials:  
+      bearer:
+        scheme: Bearer
+        token: "${GHCR_TOKEN}"
+bundles:
+  download:
+    service: ghcr
+    resource: ghcr.io/kartverket/geonorge-access-control/opa-policies@sha256:1d3c114d62a852934c59c63f308e7bbe8f400c2dd71e6bea7276894d0bd5aa8c
+    persist: false  
