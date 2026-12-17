@@ -74,7 +74,7 @@ namespace Geonorge.Download.Controllers.Api.V4
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/json", "application/xml")]
         public async Task<IActionResult> GetRestrictedFile([FromRoute] string orderUuid, [FromRoute] string fileId)
         {
-            string? ztPid = Request.Headers["zt-pid"];
+            string? ztPid = Request.GetPid(config);
             if (string.IsNullOrWhiteSpace(ztPid))
                 return Unauthorized();
             string? authHeader = Request.Headers["Authorization"];

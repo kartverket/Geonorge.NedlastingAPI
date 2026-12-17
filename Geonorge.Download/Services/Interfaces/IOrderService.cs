@@ -11,7 +11,7 @@ namespace Geonorge.Download.Services.Interfaces
 
         Task<Order> CreateOrderOpenData(OrderType incomingOrder);
 
-        Task<Order> CreateOrderRestricted(OrderType incomingOrder, string token);
+        Task<Order> CreateOrderRestricted(OrderType incomingOrder, string token, string pid);
 
         Task<Dictionary<string, List<string>>> GetRequiredRolesForOrder(OrderType incomingOrder);
 
