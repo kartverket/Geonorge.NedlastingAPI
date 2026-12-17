@@ -24,7 +24,9 @@ namespace Geonorge.Download.Services
         IDownloadService downloadService,
         IOpaClient opaClient,
         IHMACService hmacService,
-        DownloadContext downloadContext) : IOrderService
+        DownloadContext downloadContext,
+        ICapabilitiesService capabilitiesService
+        ) : IOrderService
     {
         public async Task<Order> CreateOrder(OrderType incomingOrder, ClaimsPrincipal principal)
         {
@@ -106,28 +108,19 @@ namespace Geonorge.Download.Services
             return order;
         }
 
-        public async Task<Order> CreateOrderRestricted(OrderType incomingOrder, string token)
+        public async Task<Order> CreateOrderRestricted(OrderType incomingOrder, string token, string pid)
         {
-            var requiredRoles = await GetRequiredRolesForOrder(incomingOrder);
-            var decision = await opaClient.GetDecisionAsync(token, requiredRoles);
-
-            if (!decision.Allowed)
+            foreach (var orderLine in incomingOrder.orderLines)
             {
-                if (!decision.ValidToken)
-                    throw new UnauthorizedAccessException("Invalid token");
-                throw new AccessRestrictionException("No restricted datasets allowed");
+            var canOrderItem = await capabilitiesService.CanOrderAsync(orderLine.metadataUuid, token);
+            if (canOrderItem != CanOrderResult.Allowed)
+                throw new AccessRestrictionException($"Cannot order item with metadata UUID {orderLine.metadataUuid}");
             }
-
-            if (!decision.CanOrder)
-                throw new AccessRestrictionException("Cannot order restricted datasets");
-
-            if (!decision.RoleSufficient)
-                throw new AccessRestrictionException("Insufficient roles for restricted datasets");
 
             // Proceed with creating the order for restricted datasets
             var order = new Order
             {
-                username = hmacService.Hash(decision.Pid!),
+                username = hmacService.Hash(pid),
                 email = incomingOrder.email,
                 UsageGroup = incomingOrder.usageGroup,
                 SoftwareClient = incomingOrder.softwareClient,

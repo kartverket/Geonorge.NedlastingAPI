@@ -17,7 +17,7 @@ namespace Geonorge.Download.Controllers.Api.V4
     [Route("api/v{version:apiVersion}/orders")]
     [EnableCors("AllowKartkatalog")]
     [AllowAnonymous]
-    public class DownloadController(IConfiguration config, IDownloadService downloadService, IOrderService orderService, IHMACService hmacService, IOpaClient opaClient) : ControllerBase
+    public class DownloadController(IConfiguration config, IDownloadService downloadService, IOrderService orderService, IHMACService hmacService, IOpaClient opaClient, ICapabilitiesService capabilitiesService) : ControllerBase
     {
 
         /// <summary>
@@ -74,7 +74,7 @@ namespace Geonorge.Download.Controllers.Api.V4
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/json", "application/xml")]
         public async Task<IActionResult> GetRestrictedFile([FromRoute] string orderUuid, [FromRoute] string fileId)
         {
-            string? ztPid = Request.Headers["zt-pid"];
+            string? ztPid = Request.GetPid(config);
             if (string.IsNullOrWhiteSpace(ztPid))
                 return Unauthorized();
             string? authHeader = Request.Headers["Authorization"];
@@ -100,13 +100,11 @@ namespace Geonorge.Download.Controllers.Api.V4
 
             var item = order.GetItemWithFileId(fileId);
 
-            if (item == null || !item.IsReadyForDownload() || item.DownloadUrl == null)
+            if (item == null || !item.IsReadyForDownload() || item.DownloadUrl == null || item.MetadataUuid == null)
                 return NotFound();
 
-
-            var requiredRoles = item.AccessConstraint.RequiredRoles;
-            var opaDecision = await opaClient.GetDecisionAsync(token, new Dictionary<string, List<string>> { { fileId, requiredRoles } });
-            if (!opaDecision.Allowed)
+            var canDownload = await capabilitiesService.CanOrderAsync(item.MetadataUuid, token);
+            if (canDownload != CanOrderResult.Allowed)
                 return Forbid();
 
             var downloadUrl = item.DownloadUrl.Replace("http://", "https://");

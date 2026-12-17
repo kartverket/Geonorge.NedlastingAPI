@@ -6,7 +6,7 @@ using System.Security.Claims;
 
 namespace Geonorge.Download.Services
 {
-    public class CapabilitiesService(ILogger<CapabilitiesService> logger, IConfiguration config, DownloadContext dbContext, IRegisterFetcher registerFetcher, IEiendomService eiendomService, IOpaClient opaClient) : ICapabilitiesService
+    public class CapabilitiesService(ILogger<CapabilitiesService> logger, IConfiguration config, DownloadContext dbContext, IRegisterFetcher registerFetcher, IEiendomService eiendomService, IOpaClient opaClient, IYaatPolicyService yaatPolicyService) : ICapabilitiesService
     {
 
         public CapabilitiesType GetCapabilities(HttpRequest request, string metadataUuid)
@@ -192,21 +192,33 @@ namespace Geonorge.Download.Services
         public async Task<CanOrderResult> CanOrderAsync(string metadataUuid, string? token, CancellationToken cancellationToken = default)
         {
             var dataset = GetDataset(metadataUuid);
-
             if (dataset == null)
                 return CanOrderResult.NotFound;
 
-            if (string.IsNullOrWhiteSpace(token))
-                return CanOrderResult.Unauthorized;
+            try
+            {
 
-            var requiredRoles = string.IsNullOrWhiteSpace(dataset.AccessConstraintRequiredRole)
-                ? []
-                : dataset.AccessConstraintRequiredRole.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+                var metadataPolicy = yaatPolicyService.GetMetadataPolicy(metadataUuid);
 
-            var decision = await opaClient.GetDecisionAsync(token,
-                new Dictionary<string, List<string>> { { metadataUuid, requiredRoles } }, cancellationToken);
+                if (metadataPolicy.Policies != null && metadataPolicy.Policies.Count > 0)
+                {
+                    if (string.IsNullOrWhiteSpace(token))
+                        return CanOrderResult.Unauthorized;
+                    foreach (var p in metadataPolicy.Policies)
+                    {
+                        var checkResult = await opaClient.CheckPolicyAsync(token, p.Endpoint, p.DataLists, cancellationToken);
+                        if (!checkResult.Result)
+                            return CanOrderResult.Forbidden;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Error while checking metadata policy for metadata UUID: {MetadataUuid}", metadataUuid);
+                return CanOrderResult.Forbidden;
+            }
 
-            return decision.Allowed ? CanOrderResult.Allowed : CanOrderResult.Forbidden;
+            return CanOrderResult.Allowed;
         }
 
         private sealed record AreaFile(string? Division, string? DivisionKey, string? Projection, string? Format);

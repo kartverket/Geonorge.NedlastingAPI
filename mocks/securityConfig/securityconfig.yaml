@@ -1,0 +1,4 @@
+apiVersion: accesserator.kartverket.no/v1alpha
+kind: SecurityConfig
+spec:
+  applicationRef: geonorge-download

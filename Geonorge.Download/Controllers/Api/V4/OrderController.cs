@@ -90,9 +90,12 @@ namespace Geonorge.Download.Controllers.Api.V4
                 return Unauthorized();
             }
             var token = auth.Parameter;
+            var pid = Request.GetPid(config);
+            if (string.IsNullOrWhiteSpace(pid))
+                return Unauthorized();
             try
             {
-                var order = await orderService.CreateOrderRestricted(incommingOrder, token);
+                var order = await orderService.CreateOrderRestricted(incommingOrder, token, pid);
                 return Ok(ConvertToReceipt(order, Request));
             }
             catch (AccessRestrictionException ex)
@@ -112,14 +115,6 @@ namespace Geonorge.Download.Controllers.Api.V4
             }
 
         }
-
-        private sealed record OpaDecision(OrderDecision? Result);
-
-        private sealed record OrderDecision(
-            [property: JsonPropertyName("valid_token")] bool ValidToken,
-            [property: JsonPropertyName("can_order")] bool CanOrder,
-            [property: JsonPropertyName("role_sufficient")] bool RoleSufficient);
-
         /// <summary>
         /// Get info about files in order
         /// </summary>
@@ -155,7 +150,7 @@ namespace Geonorge.Download.Controllers.Api.V4
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public IActionResult GetOrderRestricted(string orderUuid)
         {
-            string? ztPid = Request.Headers["zt-pid"];
+            string? ztPid = Request.GetPid(config);
             if (string.IsNullOrWhiteSpace(ztPid))
                 return Unauthorized();
 

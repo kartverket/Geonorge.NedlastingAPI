@@ -21,6 +21,8 @@ services:
       - .env
     environment:
       OPA_URL: "http://opa:3010"
+      # Local only: read pid from the (unverified) bearer token when zt-pid is missing, e.g. via port 8083
+      auth__AllowUnverifiedTokenPid: "true"
     volumes:
       - ./application_default_credentials.json:/app/gcloud/application_default_credentials.json:ro
     networks:
@@ -60,108 +62,42 @@ services:
       - "8082:10000"
     environment:
       AUTH_POLICY_PATH: /authpolicy.yaml
+      SECURITY_CONFIG_PATH: /securityconfig.yaml
       UPSTREAM_URL: http://geonorge.download:8080
       PROXY_PORT: "10000"
     volumes:
       - ./mocks/ztoperator/authpolicy.yaml:/authpolicy.yaml:ro
+      - ./mocks/securityConfig/securityconfig.yaml:/securityconfig.yaml:ro   
     depends_on:
       - geonorge.download
     restart: unless-stopped
     networks:
       - geonorge-network
 
-  mock-oauth2-server:
-    image: ghcr.io/navikt/mock-oauth2-server:latest
-    ports:
-      - "8091:8080"
-    networks:
-      - geonorge-network
-    environment:
-      SERVER_PORT: 8080
-      JSON_CONFIG: | # config som sikrer nokså like returnerte tokens som på SKIP
-        { 
-          "interactiveLogin": false,
-           "httpServer": "NettyWrapper",
-            "tokenCallbacks": 
-              [ 
-                { 
-                  "issuerId": "default", 
-                  "tokenExpiry": 3600, 
-                  "requestMappings": 
-                    [ 
-                      { 
-                        "requestParam": "grant_type", 
-                        "match": "client_credentials",
-                        "claims": 
-                          { 
-                            "aud": "$${audience}", 
-                            "client_id": "$${client_id}", 
-                            "iss": "https://test.ansattporten.no", 
-                            "idp": "https://test.idporten.no",
-                            "pid": "15819099887",
-                            "acr": "high",
-                            "authorization_details": [
-                              {
-                                "type": "ansattporten:altinn:resource",
-                                "resource": "urn:altinn:resource:kv-geonorge",
-                                "authorized_parties": [
-                                  { "orgno": { "authority": "iso6523-actorid-upis", "ID": "0192:314246756" } }
-                                ]
-                              }
-                            ]
-                          } 
-                        } 
-                      ,
-                      { 
-                        "requestParam": "grant_type", 
-                        "match": "urn:ietf:params:oauth:grant-type:token-exchange",
-                        "claims": 
-                          { 
-                            "aud": "$${audience}", 
-                            "client_id": "$${client_id}", 
-                            "iss": "http://mock-oauth2-server:8080/default", 
-                            "idp": "https://test.idporten.no",
-                            "pid": "15819099887",
-                            "acr": "high",
-                            "authorization_details": [
-                              {
-                                "type": "ansattporten:altinn:resource",
-                                "resource": "urn:altinn:resource:kv-geonorge",
-                                "authorized_parties": [
-                                  { "orgno": { "authority": "iso6523-actorid-upis", "ID": "0192:314246756" } }
-                                ]
-                              }
-                            ]
-                          } 
-                        } 
-                      ] 
-                    } 
-                  ] 
-                }
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-  # Stands in for altinn-pdp; permits only pid 15819099887 / org 314246756 for urn:kv:geonorge dataset download
-  altinn-pdp-mock:
-    image: wiremock/wiremock:latest
-    volumes:
-      - ./mocks/altinn-pdp:/home/wiremock:ro
-    ports:
-      - "8092:8080"
-    networks:
-      geonorge-network:
-        aliases:
-          - altinn-pdp.tilgangsstyring-altinn
-
+  # OPA loading the policy bundle from ghcr (matches OPA_URL in geonorge.download)
   opa:
     image: openpolicyagent/opa:latest
-    command: ["run", "--server", "--addr", ":3010", "--ignore", "*_test.rego", "--bundle", "/policies"]
+    command: ["run", "--server", "--addr", ":3010", "-c", "/config/opa.yaml"]
+    environment:
+      GHCR_TOKEN: ${GHCR_TOKEN:?Set GHCR_TOKEN in .env (GitHub PAT with read:packages)}
     volumes:
-      - ./.policies/opa:/policies:ro
+      - ./mocks/opa:/config:ro
     ports:
       - "3010:3010"
-      # - "3000:3000" # texas (TokenX, disabled until token exchange is reintroduced)
     networks:
       - geonorge-network
+  # Stands in for altinn-pdp; permits only pid 15819099887 / org 314246756 for urn:kv:geonorge dataset download
+  # altinn-pdp-mock:
+  #   image: wiremock/wiremock:latest
+  #   volumes:
+  #     - ./mocks/altinn-pdp:/home/wiremock:ro
+  #   ports:
+  #     - "8092:8080"
+  #   networks:
+  #     geonorge-network:
+  #       aliases:
+  #         - altinn-pdp.tilgangsstyring-altinn
+
 
   # TokenX sidecar, disabled until token exchange is reintroduced.
   # texas:
