@@ -60,6 +60,7 @@ namespace Geonorge.Download.Services.Auth
         private const string PolicyPackage = "download";
 
         private readonly string _baseUrl = (config["OPA_URL"] ?? "http://localhost:3010").TrimEnd('/');
+        private readonly string opaEnv = config["OPA_ENV"] ?? "dev";
 
         public async Task<OpaDecision> GetDecisionAsync(string token, IReadOnlyDictionary<string, List<string>>? requiredRoles, CancellationToken cancellationToken = default) =>
             await QueryAsync<OpaDecision>("decision", new { token, requiredRoles = requiredRoles?.ToDictionary(kv => kv.Key, kv => new { role = kv.Value }) }, cancellationToken)
@@ -78,7 +79,8 @@ namespace Geonorge.Download.Services.Auth
                 input = new
                 {
                     authorization = authorization.StartsWith("Bearer ") ? authorization : "Bearer " + authorization,
-                    list_id = inputDatasetKeys[0]
+                    list_id = inputDatasetKeys[0],
+                    env = opaEnv
                 }
             };
 
