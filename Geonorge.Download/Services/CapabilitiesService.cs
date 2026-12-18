@@ -197,7 +197,6 @@ namespace Geonorge.Download.Services
 
             try
             {
-
                 var metadataPolicy = yaatPolicyService.GetMetadataPolicy(metadataUuid);
 
                 if (metadataPolicy.Policies != null && metadataPolicy.Policies.Count > 0)
@@ -209,6 +208,13 @@ namespace Geonorge.Download.Services
                         var checkResult = await opaClient.CheckPolicyAsync(token, p.Endpoint, p.DataLists, cancellationToken);
                         if (!checkResult.Result)
                             return CanOrderResult.Forbidden;
+                    }
+                }
+                else
+                {
+                    if(dataset.AccessConstraintRequiredRole != null || dataset.AccessConstraintRequiredRole != "")
+                    {
+                        return CanOrderResult.Forbidden;
                     }
                 }
             }
